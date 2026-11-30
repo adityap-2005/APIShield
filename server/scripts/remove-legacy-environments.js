@@ -19,6 +19,19 @@ export async function removeLegacyEnvironmentData(connection, { apply = false } 
     const summary = { keysToRevoke, upstreamsToMigrate, usageToMigrate, environmentsToRemove };
     if (!apply) return summary;
 
+    for (const collection of [upstreams, keys, usage]) {
+        const indexes = await collection.indexes().catch((error) => {
+            if (error.code === 26) return [];
+            throw error;
+        });
+        const legacyIndexes = indexes.filter((index) => Object.hasOwn(index.key, "environmentId"));
+        if (collection === upstreams && legacyIndexes.some((index) => index.unique)) {
+            await upstreams.createIndex({ integrationId: 1, name: 1 }, { unique: true });
+        }
+        // The legacy unique index treats every removed scope as the same null value.
+        for (const index of legacyIndexes) await collection.dropIndex(index.name);
+    }
+
     await connection.transaction(async (session) => {
         const activeIds = await legacy.distinct("_id", { status: "ACTIVE" }, { session });
         await keys.updateMany(
@@ -36,13 +49,6 @@ export async function removeLegacyEnvironmentData(connection, { apply = false } 
         }
     });
 
-    const usageIndexes = await usage.indexes().catch((error) => {
-        if (error.code === 26) return [];
-        throw error;
-    });
-    for (const index of usageIndexes) {
-        if (Object.hasOwn(index.key, "environmentId")) await usage.dropIndex(index.name);
-    }
     await legacy.drop().catch((error) => {
         if (error.code !== 26) throw error;
     });

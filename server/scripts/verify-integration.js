@@ -164,9 +164,10 @@ try {
     const { insertedId: environmentId } = await legacy.insertOne({ status: "ACTIVE" });
     const { insertedId: disabledId } = await legacy.insertOne({ status: "DISABLED" });
     const upstreams = db.collection("upstreamapis");
+    await upstreams.createIndex({ environmentId: 1, name: 1 }, { unique: true });
     const { insertedId: retiredUpstreamId } = await upstreams.insertOne({
-        organizationId: org._id, projectId: project._id, integrationId: integration._id,
-        name: "Retired upstream", status: "ACTIVE", environmentId: disabledId
+        organizationId: org._id, projectId: project._id, integrationId: new mongoose.Types.ObjectId(),
+        name: "Renamed upstream", status: "ACTIVE", environmentId: disabledId
     });
     await db.collection("apikeys").updateOne({ _id: new mongoose.Types.ObjectId(apiKeyDetails._id) }, { $set: { environmentId } });
     await upstreams.updateOne({ _id: new mongoose.Types.ObjectId(upstreamId) }, { $set: { environmentId } });
@@ -184,6 +185,7 @@ try {
     assert.deepEqual(await db.listCollections({ name: "environments" }).toArray(), []);
     assert.equal(Object.hasOwn(await db.collection("apiusages").findOne({ _id: sample._id }), "environmentId"), false);
     assert.equal((await upstreams.findOne({ _id: retiredUpstreamId })).status, "REVOKED");
+    assert.equal((await upstreams.indexes()).some((index) => Object.hasOwn(index.key, "environmentId")), false);
     assert.equal((await send(gatewayPath, { apiKey })).status, 401);
     assert.equal((await send(gatewayPath, { apiKey: replacementKey })).status, 200);
     assert.equal((await send(scope, { method: "DELETE", token })).status, 200);
