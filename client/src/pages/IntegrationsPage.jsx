@@ -1,3 +1,5 @@
+import SearchField from "../components/SearchField";
+import ErrorMessage from "../components/ErrorMessage";
 import { projectDestination } from "../utils/workspaceNavigation";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
@@ -17,7 +19,6 @@ import {
   Server,
   Plus,
   Settings,
-  Search,
 } from "lucide-react";
 
 export default function IntegrationsPage() {
@@ -317,39 +318,26 @@ export default function IntegrationsPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="p-3 bg-red-950/60 border border-red-800/60 rounded-xl text-red-300 text-xs">
-          {error}
-        </div>
-      )}
-
       {/* ── SEARCH BAR ──────────────────────────────────────────────────────── */}
       <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md max-w-md">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search integrations by name..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#070b12] border border-white/10 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 font-mono"
-          />
-        </div>
+        <SearchField label="Search integrations" value={searchQuery} onChange={setSearchQuery} />
       </div>
 
       {/* ── INTEGRATIONS DATA (Cards for mobile, Table for tablet/desktop) ── */}
       {loadingData ? (
-        <LoadingSpinner message="Loading integrations..." />
+        <LoadingSpinner message="Loading integrations…" />
+      ) : error ? (
+        <ErrorMessage message={error} onRetry={selectedProjectId ? () => loadIntegrations(selectedProjectId) : loadProjects} />
       ) : filteredIntegrations.length === 0 ? (
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
           <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4">
             <Blocks className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-bold text-white mb-1">No Integrations Configured</h3>
+          <h3 className="text-sm font-bold text-white mb-1">{searchQuery.trim() ? "No matching integrations" : selectedProjectId ? "No integrations yet" : "Select a project"}</h3>
           <p className="text-xs text-gray-400 max-w-md mx-auto mb-6">
-            Connect your first upstream API service to enable routing, rate limiting, and analytics.
+            {searchQuery.trim() ? "Try a different search or clear the search field." : selectedProjectId ? "Add an integration to group upstream APIs in this project." : "Choose a project in the header to view its integrations."}
           </p>
-          {canManage && (
+          {canManage && !searchQuery.trim() && (
             <button
               onClick={() => setShowCreateModal(true)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#10b981] hover:bg-emerald-400 text-black font-semibold text-xs transition-colors"
@@ -520,8 +508,8 @@ export default function IntegrationsPage() {
           )}
 
           <div>
-            <label className="label">Integration Name *</label>
-            <input
+            <label htmlFor="integrations-page-integration-name" className="label">Integration Name *</label>
+            <input id="integrations-page-integration-name"
               type="text"
               placeholder="e.g. OpenWeather Service, Stripe Billing"
               value={newIntegrationName}
@@ -538,8 +526,8 @@ export default function IntegrationsPage() {
 
             <div className="space-y-3">
               <div>
-                <label className="label">Upstream API Name (Optional)</label>
-                <input
+                <label htmlFor="integrations-page-upstream-api-name-optional" className="label">Upstream API Name (Optional)</label>
+                <input id="integrations-page-upstream-api-name-optional"
                   type="text"
                   placeholder={newIntegrationName.trim() ? `${newIntegrationName.trim()} API` : "e.g. Weather Forecast Endpoint"}
                   value={newUpstreamName}
@@ -553,8 +541,8 @@ export default function IntegrationsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="label">Upstream Base URL *</label>
-                  <input
+                  <label htmlFor="integrations-page-upstream-base-url" className="label">Upstream Base URL *</label>
+                  <input id="integrations-page-upstream-base-url"
                     type="url"
                     placeholder="https://api.open-meteo.com"
                     value={newBaseUrl}
@@ -565,8 +553,8 @@ export default function IntegrationsPage() {
                   <span className="text-[10px] text-gray-500 font-mono mt-1 block">Root URL of destination API</span>
                 </div>
                 <div>
-                  <label className="label">Upstream Path</label>
-                  <input
+                  <label htmlFor="integrations-page-upstream-path" className="label">Upstream Path</label>
+                  <input id="integrations-page-upstream-path"
                     type="text"
                     placeholder="/v1/forecast"
                     value={newPath}
@@ -578,8 +566,8 @@ export default function IntegrationsPage() {
               </div>
 
               <div>
-                <label className="label">Authentication Type</label>
-                <select
+                <label htmlFor="integrations-page-authentication-type" className="label">Authentication Type</label>
+                <select id="integrations-page-authentication-type"
                   value={newAuthType}
                   onChange={(e) => setNewAuthType(e.target.value)}
                   className="input"
@@ -593,8 +581,8 @@ export default function IntegrationsPage() {
 
               {["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) && (
                 <div>
-                  <label className="label">Header Name *</label>
-                  <input
+                  <label htmlFor="integrations-page-header-name" className="label">Header Name *</label>
+                  <input id="integrations-page-header-name"
                     type="text"
                     placeholder="e.g. x-api-key or Authorization"
                     value={newAuthKeyName}
@@ -607,8 +595,8 @@ export default function IntegrationsPage() {
 
               {newAuthType !== "NONE" && (
                 <div>
-                  <label className="label">Upstream Secret / Token *</label>
-                  <input
+                  <label htmlFor="integrations-page-upstream-secret-token" className="label">Upstream Secret / Token *</label>
+                  <input id="integrations-page-upstream-secret-token"
                     type="password"
                     placeholder="Secret key for upstream target"
                     value={newCredential}

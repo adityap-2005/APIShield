@@ -206,7 +206,7 @@ export default function RegisterPage() {
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {error && (
-                  <div className="p-3 rounded-md bg-red-950/60 border border-red-800/60 text-red-300 text-xs font-medium flex items-center gap-2">
+                  <div role="alert" className="p-3 rounded-md bg-red-950/60 border border-red-800/60 text-red-300 text-xs font-medium flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
                     <span>{error}</span>
                   </div>
@@ -218,7 +218,7 @@ export default function RegisterPage() {
                     Full Name
                   </label>
                   <input
-                    id="name"
+                    id="name" autoComplete="name"
                     type="text"
                     className="input"
                     placeholder="John Doe"
@@ -260,7 +260,7 @@ export default function RegisterPage() {
                   </label>
                   <div className="relative">
                     <input
-                      id="password"
+                      id="password" autoComplete="new-password"
                       type={showPassword ? "text" : "password"}
                       className="input pr-10"
                       placeholder="••••••••••••"
@@ -291,7 +291,7 @@ export default function RegisterPage() {
                   </label>
                   <div className="relative">
                     <input
-                      id="confirmPassword"
+                      id="confirmPassword" autoComplete="new-password"
                       type={showConfirmPassword ? "text" : "password"}
                       className="input pr-10"
                       placeholder="••••••••••••"

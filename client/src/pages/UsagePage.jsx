@@ -1,3 +1,4 @@
+import SearchField from "../components/SearchField";
 import { useState, useEffect, useMemo } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -9,7 +10,6 @@ import ErrorMessage from "../components/ErrorMessage";
 import {
   Activity,
   Play,
-  Search,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -158,6 +158,15 @@ export default function UsagePage() {
       <div className="flex flex-wrap gap-3">
         <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
+        {(from || to || methodFilter !== "ALL" || outcomeFilter !== "ALL" || searchQuery) && (
+          <button type="button" className="btn-secondary self-end" onClick={() => {
+            setFrom("");
+            setTo("");
+            setMethodFilter("ALL");
+            setOutcomeFilter("ALL");
+            setSearchQuery("");
+          }}>Reset filters</button>
+        )}
       </div>
       {error && <ErrorMessage message={error} onRetry={retry} />}
 
@@ -185,7 +194,7 @@ export default function UsagePage() {
 
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
           <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-            FAILED (4XX / 5XX)
+            NON-2XX RESPONSES
           </span>
           <div className="text-2xl font-bold font-mono text-rose-400 mt-2">
             {failedReqs.toLocaleString()}
@@ -208,21 +217,12 @@ export default function UsagePage() {
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           {/* Search input */}
-          <div className="relative min-w-[220px] max-w-sm flex-1">
-            <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search top 10 endpoints..."
-              aria-label="Search top 10 endpoints"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#0e131f] border border-white/10 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500/50 font-mono"
-            />
-          </div>
+          <SearchField label="Search top endpoints" value={searchQuery} onChange={setSearchQuery} />
 
           {/* Methods select */}
           <div className="relative">
             <select
+              aria-label="HTTP method"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
               className="appearance-none bg-[#0e131f] border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-mono text-gray-300 hover:text-white focus:outline-none focus:border-emerald-500/50 cursor-pointer"
@@ -240,6 +240,7 @@ export default function UsagePage() {
           {/* Outcomes select */}
           <div className="relative">
             <select
+              aria-label="Request outcome"
               value={outcomeFilter}
               onChange={(e) => setOutcomeFilter(e.target.value)}
               className="appearance-none bg-[#0e131f] border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-mono text-gray-300 hover:text-white focus:outline-none focus:border-emerald-500/50 cursor-pointer"
@@ -281,9 +282,9 @@ export default function UsagePage() {
             <div className="w-12 h-12 rounded-full bg-white/[0.03] border border-white/10 flex items-center justify-center mx-auto mb-3">
               <Activity className="w-5 h-5 text-gray-400" />
             </div>
-            <h3 className="text-sm font-medium text-gray-200">No requests yet</h3>
+            <h3 className="text-sm font-medium text-gray-200">{from || to || methodFilter !== "ALL" || outcomeFilter !== "ALL" ? "No requests match these filters" : "No requests yet"}</h3>
             <p className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">
-              Endpoint metrics will populate here as traffic routes through your gateway.
+              {from || to || methodFilter !== "ALL" || outcomeFilter !== "ALL" ? "Change the filters or reset them to see recent requests." : "Endpoint metrics appear after requests go through your gateway."}
             </p>
           </div>
         ) : filteredEndpoints.length === 0 ? (

@@ -43,14 +43,14 @@ export default function AnalyticsPage() {
   const totalRequests = overview?.totalRequests || 0;
   const successfulRequests = overview?.successfulRequests || 0;
   const failedRequests = overview?.failedRequests || 0;
-  const avgLatency = overview?.averageResponseTime ? `${overview.averageResponseTime} ms` : "0 ms";
+  const avgLatency = totalRequests ? `${overview.averageResponseTime} ms` : "—";
 
   const successRate = totalRequests > 0
     ? ((successfulRequests / totalRequests) * 100).toFixed(2) + "%"
     : "—";
   const errorRate = totalRequests > 0
     ? ((failedRequests / totalRequests) * 100).toFixed(2) + "%"
-    : "0.00%";
+    : "—";
 
   // Real chart calculation
   const maxReqOverTime = Math.max(...requestsOverTime.map((d) => d.requests || 0), 1);
@@ -79,6 +79,7 @@ export default function AnalyticsPage() {
       <div className="flex flex-wrap gap-3">
         <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
+        {(from || to) && <button type="button" className="btn-secondary self-end" onClick={() => { setFrom(""); setTo(""); }}>Reset date range</button>}
       </div>
       {error && <ErrorMessage message={error} onRetry={retry} />}
 

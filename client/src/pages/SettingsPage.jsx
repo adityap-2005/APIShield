@@ -115,7 +115,8 @@ export default function SettingsPage() {
             <span className="text-emerald-400 font-medium">Settings</span>
           </nav>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                    </h1>
+            Organization settings
+          </h1>
           <p className="text-xs sm:text-sm text-gray-400 mt-1">
             Manage your organization profile and member access.
           </p>
@@ -135,14 +136,14 @@ export default function SettingsPage() {
           {saveSuccess && (
             <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-2">
               <Check className="w-4 h-4" />
-              <span>Organization settings saved successfully.</span>
+              <span role="status">Organization settings saved.</span>
             </div>
           )}
 
           {saveError && (
             <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4" />
-              <span>{saveError}</span>
+              <span role="alert">{saveError}</span>
             </div>
           )}
 
@@ -153,10 +154,10 @@ export default function SettingsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-medium text-gray-300 block mb-1">
+                <label htmlFor="settings-page-organization-name" className="text-xs font-medium text-gray-300 block mb-1">
                   Organization Name
                 </label>
-                <input
+                <input id="settings-page-organization-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -166,10 +167,10 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-gray-300 block mb-1">
+                <label htmlFor="settings-page-organization-slug" className="text-xs font-medium text-gray-300 block mb-1">
                   Organization Slug
                 </label>
-                <input
+                <input id="settings-page-organization-slug"
                   type="text"
                   value={slug || "—"}
                   disabled
@@ -179,10 +180,10 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-gray-300 block mb-1">
+              <label htmlFor="settings-page-description" className="text-xs font-medium text-gray-300 block mb-1">
                 Description
               </label>
-              <textarea
+              <textarea id="settings-page-description"
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -193,10 +194,10 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-gray-300 block mb-1">
+              <label htmlFor="settings-page-website-url" className="text-xs font-medium text-gray-300 block mb-1">
                 Website URL
               </label>
-              <input
+              <input id="settings-page-website-url"
                 type="text"
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}

@@ -193,7 +193,7 @@ export default function LoginPage() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 {/* Standard Error Notice */}
                 {error && !isUnverified && (
-                  <div className="p-3 rounded-md bg-red-950/60 border border-red-800/60 text-red-300 text-xs font-medium flex items-center gap-2">
+                  <div role="alert" className="p-3 rounded-md bg-red-950/60 border border-red-800/60 text-red-300 text-xs font-medium flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
                     <span>{error}</span>
                   </div>

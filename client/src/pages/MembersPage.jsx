@@ -1,3 +1,4 @@
+import SearchField from "../components/SearchField";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
 import { useNavigate } from "react-router-dom";
@@ -214,30 +215,22 @@ export default function MembersPage() {
         </div>
       )}
 
-      {loading && <LoadingSpinner message="Loading members..." />}
-      {error && <ErrorMessage message={error} onRetry={loadMembers} />}
-
       {/* Search Filter Bar */}
       <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md max-w-md">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search members by name or email..."
-            className="w-full bg-[#090d16] text-gray-200 text-xs pl-8 pr-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-emerald-500 placeholder-gray-600 font-mono"
-          />
-        </div>
+        <SearchField label="Search members by name or email" value={searchQuery} onChange={setSearchQuery} />
       </div>
 
       {/* ── MEMBERS TABLE & MOBILE CARDS ─────────────────────────────── */}
-      {filteredMembers.length === 0 ? (
+      {loading ? (
+        <LoadingSpinner message="Loading members…" />
+      ) : error ? (
+        <ErrorMessage message={error} onRetry={loadMembers} />
+      ) : filteredMembers.length === 0 ? (
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
           <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto mb-3 text-gray-400">
             <UserCheck className="w-6 h-6 text-emerald-400" />
           </div>
-          <h3 className="text-sm font-bold text-white mb-1">No Members Found</h3>
+          <h3 className="text-sm font-bold text-white mb-1">{searchQuery.trim() ? "No matching members" : "No members yet"}</h3>
           <p className="text-xs text-gray-400 max-w-sm mx-auto">
             {searchQuery.trim() ? "No members match your search query." : "Invite team members to collaborate on your workspace."}
           </p>
@@ -419,8 +412,8 @@ export default function MembersPage() {
 
             <form onSubmit={handleInvite} className="space-y-3">
               <div>
-                <label className="text-xs font-medium text-gray-300 block mb-1">Email Address</label>
-                <input
+                <label htmlFor="members-page-email-address" className="text-xs font-medium text-gray-300 block mb-1">Email Address</label>
+                <input id="members-page-email-address"
                   type="email"
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
@@ -431,8 +424,8 @@ export default function MembersPage() {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-gray-300 block mb-1">Role Permission</label>
-                <select
+                <label htmlFor="members-page-role-permission" className="text-xs font-medium text-gray-300 block mb-1">Role Permission</label>
+                <select id="members-page-role-permission"
                   value={inviteRole}
                   onChange={(e) => setInviteRole(e.target.value)}
                   className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"

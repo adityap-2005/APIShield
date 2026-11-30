@@ -411,10 +411,10 @@ export default function ProjectDetailPage() {
             )}
 
             <div>
-              <label className="text-xs font-medium text-gray-300 block mb-1">
+              <label htmlFor="project-detail-page-select-organization-member" className="text-xs font-medium text-gray-300 block mb-1">
                 Select Organization Member
               </label>
-              <select
+              <select id="project-detail-page-select-organization-member"
                 className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
                 value={selectedMembershipId}
                 onChange={(e) => setSelectedMembershipId(e.target.value)}

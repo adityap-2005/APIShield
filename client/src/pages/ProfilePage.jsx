@@ -99,7 +99,7 @@ export default function ProfilePage() {
         <div className="p-3 bg-emerald-950/60 border border-emerald-800/60 rounded-xl flex items-center justify-between text-xs text-emerald-300">
           <div className="flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{successMessage}</span>
+            <span role="status">{successMessage}</span>
           </div>
           <button
             onClick={() => setSuccessMessage("")}
@@ -200,7 +200,7 @@ export default function ProfilePage() {
           {modalError && (
             <div className="p-3 bg-red-950/60 border border-red-800/60 rounded-md flex items-center gap-2 text-xs text-red-300">
               <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-              <span>{modalError}</span>
+              <span role="alert">{modalError}</span>
             </div>
           )}
 

@@ -45,6 +45,7 @@ export default function ApiKeysPage() {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadingKeys, setLoadingKeys] = useState(false);
   const [error, setError] = useState("");
+  const [keyLoadError, setKeyLoadError] = useState("");
 
   // Modals state
   const [showGenerateModal, setShowGenerateModal] = useState(false);
@@ -83,6 +84,7 @@ export default function ApiKeysPage() {
       loadApiKeys(selectedProjectId);
     } else {
       keyRequest.current += 1;
+      setKeyLoadError("");
       setLoadingKeys(false);
     }
   }, [selectedProjectId, activeOrg]);
@@ -112,12 +114,12 @@ export default function ApiKeysPage() {
     const request = ++keyRequest.current;
     try {
       setLoadingKeys(true);
-      setError("");
+      setKeyLoadError("");
       const res = await apiKeysApi.getAll(activeOrg._id, projectId);
       if (request === keyRequest.current) setApiKeys(res.data?.data || []);
     } catch {
       if (request !== keyRequest.current) return;
-      setError("Failed to load API keys.");
+      setKeyLoadError("Failed to load API keys.");
     } finally {
       if (request === keyRequest.current) setLoadingKeys(false);
     }
@@ -349,14 +351,16 @@ export default function ApiKeysPage() {
       {/* ── API KEYS TABLE ─────────────────────────────────────────────────── */}
       {loadingKeys ? (
         <LoadingSpinner message="Loading API keys..." />
+      ) : keyLoadError ? (
+        <ErrorMessage message={keyLoadError} onRetry={() => loadApiKeys(selectedProjectId)} />
       ) : apiKeys.length === 0 ? (
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
           <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4">
             <KeyRound className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-bold text-white mb-1">No API keys yet</h3>
+          <h3 className="text-sm font-bold text-white mb-1">{selectedProjectId ? "No API keys yet" : "Select a project"}</h3>
           <p className="text-xs text-gray-400 max-w-md mx-auto mb-6">
-            Generate an API access key to authenticate gateway requests.
+            {selectedProjectId ? "Generate a key to authenticate this project’s gateway requests." : "Choose a project in the header to see its API keys."}
           </p>
           {canManage && (
             <button
@@ -645,8 +649,8 @@ export default function ApiKeysPage() {
             )}
 
             <div>
-              <label className="label">Key Name *</label>
-              <input
+              <label htmlFor="api-keys-page-key-name" className="label">Key Name *</label>
+              <input id="api-keys-page-key-name"
                 type="text"
                 placeholder="e.g. Production Mobile App, CI/CD Deployment Key"
                 value={keyName}
@@ -658,8 +662,8 @@ export default function ApiKeysPage() {
             </div>
 
             <div>
-              <label className="label">Expiration</label>
-              <select
+              <label htmlFor="api-keys-page-expiration" className="label">Expiration</label>
+              <select id="api-keys-page-expiration"
                 value={expirationPreset}
                 onChange={(e) => setExpirationPreset(e.target.value)}
                 className="input"

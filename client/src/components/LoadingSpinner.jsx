@@ -10,13 +10,12 @@ export default function LoadingSpinner({ message = "Loading...", size = "md", cl
   }[size] || "w-7 h-7 border-2";
 
   return (
-    <div className={`flex flex-col items-center justify-center py-16 gap-3 ${className}`}>
+    <div role="status" aria-label={message ? undefined : "Loading"} className={`flex flex-col items-center justify-center py-12 gap-3 ${className}`}>
       <div
-        className={`${sizeClasses} border-white/10 border-t-emerald-500 rounded-full animate-spin`}
-        role="status"
-        aria-label="Loading"
+        className={`${sizeClasses} border-white/10 border-t-emerald-500 rounded-full motion-safe:animate-spin`}
+        aria-hidden="true"
       />
-      {message && <p className="text-xs text-gray-500 font-mono">{message}</p>}
+      {message && <p className="text-sm text-gray-300">{message}</p>}
     </div>
   );
 }

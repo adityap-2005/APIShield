@@ -1,3 +1,5 @@
+import SearchField from "../components/SearchField";
+import ErrorMessage from "../components/ErrorMessage";
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -7,9 +9,7 @@ import LoadingSpinner from "../components/LoadingSpinner";
 import EmptyState from "../components/EmptyState";
 
 import {
-  FileText,
   Eye,
-  Search,
   X
 } from "lucide-react";
 
@@ -106,20 +106,12 @@ export default function AuditLogsPage() {
       {/* ── FILTER BAR ─────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md">
         <div className="flex items-center gap-2 flex-1 max-w-md">
-          <div className="relative w-full">
-            <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search logs by actor, action, or target..."
-              className="w-full bg-[#090d16] text-gray-200 text-xs pl-8 pr-3 py-2 border border-white/10 rounded-lg focus:outline-none focus:border-emerald-500 placeholder-gray-600 font-mono"
-            />
-          </div>
+          <SearchField label="Search audit events" value={searchQuery} onChange={setSearchQuery} />
         </div>
 
         <div className="flex items-center gap-2">
           <select
+            aria-label="Audit event type"
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             className="w-full sm:w-auto bg-[#090d16] text-gray-300 font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 cursor-pointer"
@@ -138,15 +130,19 @@ export default function AuditLogsPage() {
         <div className="p-12 flex justify-center items-center bg-[#0e131f] border border-white/10 rounded-xl">
           <LoadingSpinner size="lg" />
         </div>
+      ) : error ? (
+        <ErrorMessage message={error} onRetry={() => loadLogs(currentPage)} />
       ) : filteredLogs.length === 0 ? (
         <EmptyState
-          icon={FileText}
-          title="No audit events found"
+          title={searchQuery || actionFilter !== "ALL" ? "No matching events on this page" : "No audit events yet"}
           description={
             searchQuery || actionFilter !== "ALL"
-              ? "No events match your current filter settings."
+              ? "Change the filters or browse another page of events."
               : "System and security activities will be recorded here automatically."
           }
+          action={(searchQuery || actionFilter !== "ALL") && (
+            <button type="button" className="btn-secondary" onClick={() => { setSearchQuery(""); setActionFilter("ALL"); }}>Reset filters</button>
+          )}
         />
       ) : (
         <div className="space-y-4">
@@ -322,7 +318,6 @@ export default function AuditLogsPage() {
       )}
 
       {/* Detail Modal */}
-      {error && <p role="alert">{error}</p>}
       {!loading && !error && pagination.totalPages > 1 && (
         <nav aria-label="Audit log pages" className="flex items-center gap-3">
           <button className="btn-secondary" disabled={currentPage <= 1} onClick={() => setCurrentPage(currentPage - 1)}>Previous</button>

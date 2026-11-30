@@ -1,3 +1,4 @@
+import SearchField from "../components/SearchField";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
 /**
@@ -21,7 +22,6 @@ import { canManageUpstreamApis } from "../utils/permissions";
 import {
   Server,
   Play,
-  Search,
   Plus,
   MoreVertical,
   Copy,
@@ -654,16 +654,7 @@ export default function UpstreamApisPage() {
 
       {/* ── SEARCH BAR ──────────────────────────────────────────────────────── */}
       <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md max-w-md">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search APIs by name, URL, or provider..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#070b12] border border-white/10 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 font-mono"
-          />
-        </div>
+        <SearchField label="Search upstream APIs" value={searchQuery} onChange={setSearchQuery} />
       </div>
 
       {/* ── APIS TABLE & MOBILE CARDS ───────────────────────────────────────── */}
@@ -945,8 +936,8 @@ export default function UpstreamApisPage() {
           )}
 
           <div>
-            <label className="label">API Name *</label>
-            <input
+            <label htmlFor="upstream-apis-page-api-name" className="label">API Name *</label>
+            <input id="upstream-apis-page-api-name"
               type="text"
               placeholder="e.g. Current Weather, Stripe Charges"
               value={apiName}
@@ -958,8 +949,8 @@ export default function UpstreamApisPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="label">Base URL *</label>
-              <input
+              <label htmlFor="upstream-apis-page-base-url" className="label">Base URL *</label>
+              <input id="upstream-apis-page-base-url"
                 type="url"
                 placeholder="https://api.example.com"
                 value={baseUrl}
@@ -970,8 +961,8 @@ export default function UpstreamApisPage() {
               <span className="text-[10px] text-gray-500 font-mono mt-1 block">Root host URL of the target</span>
             </div>
             <div>
-              <label className="label">Upstream Path</label>
-              <input
+              <label htmlFor="upstream-apis-page-upstream-path" className="label">Upstream Path</label>
+              <input id="upstream-apis-page-upstream-path"
                 type="text"
                 placeholder="/v1/forecast"
                 value={path}
@@ -983,8 +974,8 @@ export default function UpstreamApisPage() {
           </div>
 
           <div>
-            <label className="label">Authentication Type</label>
-            <select
+            <label htmlFor="upstream-apis-page-authentication-type" className="label">Authentication Type</label>
+            <select id="upstream-apis-page-authentication-type"
               value={authType}
               onChange={(e) => setAuthType(e.target.value)}
               className="input"
@@ -1000,8 +991,8 @@ export default function UpstreamApisPage() {
             <>
               {["API_KEY_HEADER", "API_KEY_QUERY"].includes(authType) && (
                 <div>
-                  <label className="label">Authentication Key Name *</label>
-                  <input
+                  <label htmlFor="upstream-apis-page-authentication-key-name" className="label">Authentication Key Name *</label>
+                  <input id="upstream-apis-page-authentication-key-name"
                     type="text"
                     placeholder="e.g. x-api-key or Authorization"
                     value={authKeyName}
@@ -1013,8 +1004,8 @@ export default function UpstreamApisPage() {
               )}
 
               <div>
-                <label className="label">Upstream Secret Token</label>
-                <input
+                <label htmlFor="upstream-apis-page-upstream-secret-token" className="label">Upstream Secret Token</label>
+                <input id="upstream-apis-page-upstream-secret-token"
                   type="password"
                   placeholder="Secret credential for target server"
                   value={credential}
@@ -1059,8 +1050,8 @@ export default function UpstreamApisPage() {
           )}
 
           <div>
-            <label className="label">API Name *</label>
-            <input
+            <label htmlFor="upstream-apis-page-api-name-2" className="label">API Name *</label>
+            <input id="upstream-apis-page-api-name-2"
               type="text"
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
@@ -1071,8 +1062,8 @@ export default function UpstreamApisPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="label">Base URL *</label>
-              <input
+              <label htmlFor="upstream-apis-page-base-url-2" className="label">Base URL *</label>
+              <input id="upstream-apis-page-base-url-2"
                 type="url"
                 value={editBaseUrl}
                 onChange={(e) => setEditBaseUrl(e.target.value)}
@@ -1081,8 +1072,8 @@ export default function UpstreamApisPage() {
               />
             </div>
             <div>
-              <label className="label">Upstream Path</label>
-              <input
+              <label htmlFor="upstream-apis-page-upstream-path-2" className="label">Upstream Path</label>
+              <input id="upstream-apis-page-upstream-path-2"
                 type="text"
                 value={editPath}
                 onChange={(e) => setEditPath(e.target.value)}
