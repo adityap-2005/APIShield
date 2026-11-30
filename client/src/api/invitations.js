@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 /**
  * invitations.js
  *
@@ -20,7 +21,7 @@ const invitationsApi = {
   // Returns: { success, data: [invitation] }
   // invitedBy is populated with user name, email, avatar
   getOrganizationInvitations: (organizationId) =>
-    axiosInstance.get(`/organizations/${organizationId}/invitations`),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/invitations`, { params })),
 
   // DELETE /api/v1/organizations/:organizationId/invitations/:invitationId
   // Returns: { success, message }
@@ -33,7 +34,7 @@ const invitationsApi = {
   // Returns pending invitations for the logged-in user (matched by email)
   // Returns: { success, data: [invitation with populated organizationId and invitedBy] }
   getMyInvitations: () =>
-    axiosInstance.get("/invitations"),
+    readListPages((params) => axiosInstance.get("/invitations", { params })),
 
   // POST /api/v1/invitations/:invitationId/accept
   // Body: none

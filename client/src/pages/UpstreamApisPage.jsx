@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 /**
  * UpstreamApisPage.jsx
  *
@@ -629,8 +631,11 @@ export default function UpstreamApisPage() {
 
   const canManage = canManageUpstreamApis(activeOrg, activeProject);
 
+  const listPagination = useListPagination(allUpstreamApis, JSON.stringify([activeOrg?._id, activeProject?._id, activeIntegration?._id, searchQuery]));
+
   return (
     <div className="space-y-6">
+      <ListPagination pagination={listPagination} label="Upstreams" />
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -705,7 +710,7 @@ export default function UpstreamApisPage() {
         <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
           {/* Mobile Card List View (< 640px) */}
           <div className="sm:hidden divide-y divide-white/5">
-            {allUpstreamApis.map((api) => {
+            {listPagination.items.map((api) => {
               const isActive = api.status === "ACTIVE";
               return (
                 <div key={api._id} className="p-4 space-y-3">
@@ -781,7 +786,7 @@ export default function UpstreamApisPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {allUpstreamApis.map((api) => {
+                {listPagination.items.map((api) => {
                   const isActive = api.status === "ACTIVE";
 
                   return (

@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import invitationService from "../services/invitation.service.js";
 
 class InvitationController {
@@ -26,7 +27,8 @@ class InvitationController {
 
             const invitations = await invitationService.getOrganizationInvitations(
                 req.params.organizationId,
-                req.user._id
+                req.user._id,
+                listPage(req, res)
             );
 
             return res.status(200).json({
@@ -65,7 +67,8 @@ class InvitationController {
 
             const invitations =
                 await invitationService.getMyInvitations(
-                    req.user.email
+                    req.user.email,
+                    listPage(req, res)
                 );
 
             return res.status(200).json({

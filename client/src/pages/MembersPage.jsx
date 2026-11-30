@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -161,8 +163,11 @@ export default function MembersPage() {
     return nameMatch || emailMatch;
   });
 
+  const listPagination = useListPagination(filteredMembers, JSON.stringify([targetOrgId, searchQuery]));
+
   return (
     <div className="space-y-6">
+      <ListPagination pagination={listPagination} label="Members" />
       {/* ── HEADER (Matches Screen #10) ───────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -241,7 +246,7 @@ export default function MembersPage() {
         <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-xl">
           {/* Mobile Card View (< 640px) */}
           <div className="sm:hidden divide-y divide-white/5">
-            {filteredMembers.map((member) => {
+            {listPagination.items.map((member) => {
               const uName = member.user?.name || "Member";
               const uEmail = member.user?.email || "";
               const initials = uName
@@ -316,7 +321,7 @@ export default function MembersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {filteredMembers.map((member) => {
+                {listPagination.items.map((member) => {
                   const uName = member.user?.name || "Member";
                   const uEmail = member.user?.email || "";
                   const initials = uName

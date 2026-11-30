@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 /**
  * upstreamApis.js
  *
@@ -22,9 +23,7 @@ const upstreamApisApi = {
   // GET /api/v1/organizations/:organizationId/projects/:projectId/integrations/:integrationId/upstream-apis
   // Returns: { success: true, data: [upstreamApi] }
   getAll: (organizationId, projectId, integrationId) =>
-    axiosInstance.get(
-      `/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/upstream-apis`
-    ),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/upstream-apis`, { params })),
 
   // GET /api/v1/organizations/:organizationId/projects/:projectId/integrations/:integrationId/upstream-apis/:upstreamApiId
   // Returns: { success: true, data: upstreamApi }

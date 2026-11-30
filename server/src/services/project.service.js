@@ -1,3 +1,4 @@
+import { withOrganizationWrite } from "../helpers/organizationWrite.js";
 import mongoose from "mongoose";
 import AuditLog from "../models/auditLog.model.js";
 import { deleteProjectResources } from "../helpers/projectCascade.js";
@@ -69,44 +70,48 @@ class ProjectService {
             );
         }
 
-        const project = await Project.create({
-            organizationId,
-            name,
-            slug,
-            description,
-            createdBy: userId,
-            updatedBy: userId,
-        });
-
-        await ProjectMembership.create({
-            organizationId,
-            projectId: project._id,
-            membershipId: requesterMembership._id,
-            role: PROJECT_ROLES.PROJECT_ADMIN,
-            addedBy: userId
-        });
-
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
+        const project = await mongoose.connection.transaction(async (session) => {
+            const [project] = await Project.create([{
+                organizationId,
+                name,
+                slug,
+                description,
+                createdBy: userId,
+                updatedBy: userId,
+            }], { session });
 
-            projectId: project._id,
+            await ProjectMembership.create([{
+                organizationId,
+                projectId: project._id,
+                membershipId: requesterMembership._id,
+                role: PROJECT_ROLES.PROJECT_ADMIN,
+                addedBy: userId
+            }], { session });
 
-            actor,
+            await auditLogService.log({
+                organizationId,
 
-            action:
-                AUDIT_ACTIONS.PROJECT_CREATED,
+                projectId: project._id,
 
-            entity: {
-                id: project._id,
-                type:
-                    AUDIT_ENTITY_TYPES.PROJECT,
-                name: project.name
-            },
+                actor,
+                session,
 
-            metadata: {}
+                action:
+                    AUDIT_ACTIONS.PROJECT_CREATED,
+
+                entity: {
+                    id: project._id,
+                    type:
+                        AUDIT_ENTITY_TYPES.PROJECT,
+                    name: project.name
+                },
+
+                metadata: {}
+            });
+            return project;
         });
 
         return {
@@ -117,7 +122,8 @@ class ProjectService {
 
     async getOrganizationProjects(
         organizationId,
-        userId
+        userId,
+        { skip = 0, limit = 200 } = {}
     ) {
         await _getOrganizationById(
             organizationId
@@ -144,7 +150,7 @@ class ProjectService {
             };
         }
 
-        const projects = await Project.find(projectQuery).sort({ createdAt: -1 });
+        const projects = await Project.find(projectQuery).skip(skip).limit(limit).sort({ createdAt: -1, _id: -1 });
 
         const userProjectMemberships = await ProjectMembership.find({
             organizationId,
@@ -439,7 +445,8 @@ class ProjectService {
     async getProjectMembers(
         organizationId,
         projectId,
-        userId
+        userId,
+        { skip = 0, limit = 200 } = {}
     ) {
         await _getOrganizationById(
             organizationId
@@ -472,7 +479,7 @@ class ProjectService {
         const projectMembers = await ProjectMembership.find({
             organizationId,
             projectId,
-        })
+        }).sort({ _id: 1 }).skip(skip).limit(limit)
             .populate({
                 path: "membershipId",
                 populate: {
@@ -559,7 +566,12 @@ class ProjectService {
             );
         }
 
-        await projectMembership.deleteOne();
+        await withOrganizationWrite(organizationId, async (session) => {
+            const current = await ProjectMembership.findById(projectMembership._id).session(session);
+            if (!current || current.role !== projectMembership.role) throw new ApiError(409, "Project membership changed.");
+            await _validateLastProjectAdmin(current, session);
+            await current.deleteOne({ session });
+        });
 
         const actor =
             await auditLogService.getActor(userId);
@@ -681,20 +693,15 @@ class ProjectService {
             );
         }
 
-        if (
-            projectMembership.role === PROJECT_ROLES.PROJECT_ADMIN &&
-            role === PROJECT_ROLES.MEMBER
-        ) {
-            await _validateLastProjectAdmin(
-                projectMembership
-            );
-        }
-
         const previousRole = projectMembership.role;
-
+        await withOrganizationWrite(organizationId, async (session) => {
+            const current = await ProjectMembership.findById(projectMembership._id).session(session);
+            if (!current || current.role !== previousRole) throw new ApiError(409, "Project membership changed.");
+            if (role === PROJECT_ROLES.MEMBER) await _validateLastProjectAdmin(current, session);
+            current.role = role;
+            await current.save({ session });
+        });
         projectMembership.role = role;
-
-        await projectMembership.save();
 
         if (role === PROJECT_ROLES.PROJECT_ADMIN) {
 
@@ -769,11 +776,12 @@ class ProjectService {
                 organizationMembership._id
             );
 
-        await _validateLastProjectAdmin(
-            projectMembership
-        );
-
-        await projectMembership.deleteOne();
+        await withOrganizationWrite(organizationId, async (session) => {
+            const current = await ProjectMembership.findById(projectMembership._id).session(session);
+            if (!current || current.role !== projectMembership.role) throw new ApiError(409, "Project membership changed.");
+            await _validateLastProjectAdmin(current, session);
+            await current.deleteOne({ session });
+        });
 
         return;
     }

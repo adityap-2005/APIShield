@@ -1,9 +1,10 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+
 
 class EmailService {
     async sendVerificationEmail(email, rawToken) {
+        const resend = new Resend(process.env.RESEND_API_KEY);
         const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${rawToken}`;
 
         try {
@@ -26,17 +27,11 @@ class EmailService {
                 `
             });
 
-            console.log("=== RESEND EMAIL RESULT ===");
-            console.log("Recipient:", email);
-            console.log("Data:", result.data);
-            console.log("Error:", result.error);
-            console.log("===========================");
+            if (result.error) console.error("Verification email delivery failed.");
 
             return result;
         } catch (error) {
-            console.error("=== RESEND EMAIL EXCEPTION ===");
-            console.error(error);
-            console.error("==============================");
+            console.error("Verification email request failed.");
 
             throw error;
         }

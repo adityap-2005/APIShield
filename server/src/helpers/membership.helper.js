@@ -164,7 +164,7 @@ export function _validateManagementPermission(
         );
     }
 
-export async function _validateLastOwner(membership) {
+export async function _validateLastOwner(membership, session) {
     if (membership.role !== ORGANIZATION_ROLES.OWNER) {
         return;
     }
@@ -173,7 +173,7 @@ export async function _validateLastOwner(membership) {
         organizationId: membership.organizationId,
         role: ORGANIZATION_ROLES.OWNER,
         status: MEMBERSHIP_STATUS.ACTIVE
-    });
+    }).session(session);
 
     if (ownerCount <= 1) {
         throw new ApiError(

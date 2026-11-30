@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import environmentService from "../services/environment.service.js";
 
 class EnvironmentController {
@@ -37,7 +38,8 @@ class EnvironmentController {
                 req.user._id,
                 organizationId,
                 projectId,
-                integrationId
+                integrationId,
+                listPage(req, res)
             );
 
         return res.status(200).json({

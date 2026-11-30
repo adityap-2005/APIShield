@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -249,6 +251,8 @@ export default function IntegrationsPage() {
     });
   };
 
+  const listPagination = useListPagination(filteredIntegrations, JSON.stringify([activeOrg?._id, selectedProjectId, searchQuery]));
+
   if (loadingProjects) {
     return <LoadingSpinner message="Loading workspace projects..." />;
   }
@@ -258,6 +262,7 @@ export default function IntegrationsPage() {
 
   return (
     <div className="space-y-6">
+      <ListPagination pagination={listPagination} label="Integrations" />
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -348,7 +353,7 @@ export default function IntegrationsPage() {
         <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
           {/* Mobile Card List View (< 640px) */}
           <div className="sm:hidden divide-y divide-white/5">
-            {filteredIntegrations.map((item) => {
+            {listPagination.items.map((item) => {
               const apisCount = (item.upstreamApis || []).length;
               const isActive = item.status === "ACTIVE";
 
@@ -415,7 +420,7 @@ export default function IntegrationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {filteredIntegrations.map((item) => {
+                {listPagination.items.map((item) => {
                   const apisCount = (item.upstreamApis || []).length;
                   const isActive = item.status === "ACTIVE";
 

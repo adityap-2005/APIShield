@@ -53,11 +53,6 @@ export const authenticateApiKey = async (
             );
         }
 
-        await ApiKey.updateOne(
-            { _id: apiKeyDocument._id },
-            { $set: { lastUsedAt: new Date() } }
-        );
-
         req.apiKeyContext = {
             apiKeyId: apiKeyDocument._id,
             organizationId: apiKeyDocument.organizationId,

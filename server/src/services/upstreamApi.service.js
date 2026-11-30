@@ -1,3 +1,8 @@
+import auditLogService from "./auditLog.service.js";
+import { AUDIT_ACTIONS } from "../constants/auditActions.js";
+import { AUDIT_ENTITY_TYPES } from "../constants/auditEntityTypes.js";
+import mongoose from "mongoose";
+import { validateUpstreamConfig } from "../utils/upstreamConfig.js";
 import Environment from "../models/environment.model.js";
 import UpstreamApi from "../models/upstreamApi.model.js";
 import Integration from "../models/integration.model.js";
@@ -102,38 +107,17 @@ class UpstreamApiService {
             throw new ApiError(400, "Select an active environment in this integration.");
         }
 
-        if (!authentication || !["NONE", "API_KEY_QUERY", "API_KEY_HEADER", "BEARER_TOKEN"].includes(authentication.type)) {
-            throw new ApiError(400, "Invalid upstream authentication type.");
-        }
-
-        if (authentication.type !== "NONE" && !upstreamCredential) {
-            throw new ApiError(
-                400,
-                "Upstream credential is required."
-            );
-        }
-
-        if (
-            authentication?.type === "API_KEY_QUERY" ||
-            authentication?.type === "API_KEY_HEADER"
-        ) {
-            if (!authentication.keyName) {
-                throw new ApiError(
-                    400,
-                    "Authentication key name is required."
-                );
-            }
-        }
-
+        validateUpstreamConfig({ baseUrl, path, authentication, credential: upstreamCredential });
         const encryptedCredentialData =
-            upstreamCredential ? encrypt(upstreamCredential) : null;
+            authentication.type === "NONE" ? null : encrypt(upstreamCredential);
 
         let upstreamApi;
 
         try {
 
-            upstreamApi =
-                await UpstreamApi.create({
+            const actor = await auditLogService.getActor(userId);
+            upstreamApi = await mongoose.connection.transaction(async (session) => {
+            const [created] = await UpstreamApi.create([{
                     organizationId,
                     projectId,
                     integrationId,
@@ -153,7 +137,13 @@ class UpstreamApiService {
                         encryptedCredentialData?.authTag,
 
                     createdBy: userId
+                }], { session });
+                await auditLogService.log({
+                    organizationId, projectId, actor, session, action: AUDIT_ACTIONS.UPSTREAM_CREATED,
+                    entity: { id: created._id, type: AUDIT_ENTITY_TYPES.UPSTREAM_API, name: created.name }
                 });
+                return created;
+            });
 
         } catch (error) {
 
@@ -179,7 +169,8 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        environmentId = null
+        environmentId = null,
+        { skip = 0, limit = 200 } = {}
     ) {
 
         await _getOrganizationById(
@@ -222,12 +213,13 @@ class UpstreamApiService {
                 organizationId,
                 projectId,
                 ...(environmentId ? { environmentId } : {})
-            })
+            }).skip(skip).limit(limit)
                 .select(
                     "_id integrationId name baseUrl path status lastUsed createdAt updatedAt"
                 )
                 .sort({
-                    createdAt: -1
+                    createdAt: -1,
+                    _id: -1
                 });
 
         return upstreamApis;
@@ -350,7 +342,7 @@ class UpstreamApiService {
                 organizationId,
                 projectId,
                 ...(environmentId ? { environmentId } : {})
-            });
+            }).select("+encryptedCredential +encryptionIv +encryptionAuthTag");
 
         if (!upstreamApi) {
             throw new ApiError(
@@ -373,33 +365,34 @@ class UpstreamApiService {
             }
         }
 
-        if (data.upstreamCredential !== undefined) {
-
-            if (!data.upstreamCredential) {
-                throw new ApiError(
-                    400,
-                    "Upstream credential cannot be empty."
-                );
-            }
-
-            const encryptedCredentialData =
-                encrypt(
-                    data.upstreamCredential
-                );
-
-            upstreamApi.encryptedCredential =
-                encryptedCredentialData.encryptedData;
-
-            upstreamApi.encryptionIv =
-                encryptedCredentialData.iv;
-
-            upstreamApi.encryptionAuthTag =
-                encryptedCredentialData.authTag;
+        validateUpstreamConfig({
+            baseUrl: upstreamApi.baseUrl,
+            path: upstreamApi.path,
+            authentication: upstreamApi.authentication,
+            credential: data.upstreamCredential,
+            hasCredential: Boolean(upstreamApi.encryptedCredential && upstreamApi.encryptionIv && upstreamApi.encryptionAuthTag)
+        });
+        if (upstreamApi.authentication.type === "NONE") {
+            upstreamApi.encryptedCredential = undefined;
+            upstreamApi.encryptionIv = undefined;
+            upstreamApi.encryptionAuthTag = undefined;
+        } else if (data.upstreamCredential !== undefined) {
+            const credential = encrypt(data.upstreamCredential);
+            upstreamApi.encryptedCredential = credential.encryptedData;
+            upstreamApi.encryptionIv = credential.iv;
+            upstreamApi.encryptionAuthTag = credential.authTag;
         }
 
         try {
 
-            await upstreamApi.save();
+            const actor = await auditLogService.getActor(userId);
+            await mongoose.connection.transaction(async (session) => {
+                await upstreamApi.save({ session });
+                await auditLogService.log({
+                    organizationId, projectId, actor, session, action: AUDIT_ACTIONS.UPSTREAM_UPDATED,
+                    entity: { id: upstreamApi._id, type: AUDIT_ENTITY_TYPES.UPSTREAM_API, name: upstreamApi.name }
+                });
+            });
 
         } catch (error) {
 
@@ -478,12 +471,14 @@ class UpstreamApiService {
             throw new ApiError(404, "Upstream API not found.");
         }
 
-        await UpstreamApi.deleteOne({
-            _id: upstreamApi._id,
-            organizationId,
-            projectId,
-            integrationId,
-                ...(environmentId ? { environmentId } : {})
+        const actor = await auditLogService.getActor(userId);
+        await mongoose.connection.transaction(async (session) => {
+            const result = await UpstreamApi.deleteOne({ _id: upstreamApi._id, organizationId, projectId }, { session });
+            if (!result.deletedCount) throw new ApiError(404, "Upstream API not found.");
+            await auditLogService.log({
+                organizationId, projectId, actor, session, action: AUDIT_ACTIONS.UPSTREAM_DELETED,
+                entity: { id: upstreamApi._id, type: AUDIT_ENTITY_TYPES.UPSTREAM_API, name: upstreamApi.name }
+            });
         });
 
         return {

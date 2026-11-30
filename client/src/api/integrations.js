@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 /**
  * integrations.js
  *
@@ -21,7 +22,7 @@ const integrationsApi = {
   // GET /api/v1/organizations/:organizationId/projects/:projectId/integrations
   // Returns: { success: true, data: [integrationWithUpstreamApis] }
   getAll: (organizationId, projectId) =>
-    axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/integrations`),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/integrations`, { params })),
 
   // GET /api/v1/organizations/:organizationId/projects/:projectId/integrations/:integrationId
   // Returns: { success: true, data: { integration, upstreamApis } }
@@ -43,7 +44,7 @@ const integrationsApi = {
   createEnvironment: (orgId, projectId, integrationId, name) =>
     axiosInstance.post(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`, { name }),
   getEnvironments: (orgId, projectId, integrationId) =>
-    axiosInstance.get(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`),
+    readListPages((params) => axiosInstance.get(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`, { params })),
   updateEnvironment: (orgId, projectId, integrationId, environmentId, data) =>
     axiosInstance.patch(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments/${environmentId}`, data),
 };

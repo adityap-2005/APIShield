@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import upstreamApiService from "../services/upstreamApi.service.js";
 class UpstreamApiController {
     async createUpstreamApi(req, res) {
@@ -37,7 +38,8 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                req.params.environmentId
+                req.params.environmentId,
+                listPage(req, res)
             );
 
         return res.status(200).json({

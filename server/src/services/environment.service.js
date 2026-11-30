@@ -118,7 +118,8 @@ class EnvironmentService {
         userId,
         organizationId,
         projectId,
-        integrationId
+        integrationId,
+        { skip = 0, limit = 200 } = {}
     ) {
         await _getOrganizationById(
             organizationId
@@ -159,12 +160,13 @@ class EnvironmentService {
                 integrationId,
                 organizationId,
                 projectId
-            })
+            }).skip(skip).limit(limit)
                 .select(
                     "_id integrationId name status createdAt updatedAt"
                 )
                 .sort({
-                    createdAt: -1
+                    createdAt: -1,
+                    _id: -1
                 });
 
         return environments;

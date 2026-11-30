@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import projectService from "../services/project.service.js"
 
 class ProjectController {
@@ -24,7 +25,8 @@ class ProjectController {
         try {
             const projects = await projectService.getOrganizationProjects(
                 req.params.organizationId,
-                req.user._id
+                req.user._id,
+                listPage(req, res)
             );
 
             return res.status(200).json({
@@ -115,7 +117,8 @@ class ProjectController {
             const members = await projectService.getProjectMembers(
                 req.params.organizationId,
                 req.params.projectId,
-                req.user._id
+                req.user._id,
+                listPage(req, res)
             );
 
             return res.status(200).json({

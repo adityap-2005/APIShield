@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 /**
  * MyDashboardPage.jsx
  *
@@ -97,6 +99,8 @@ export default function MyDashboardPage() {
     }
   };
 
+  const orgPagination = useListPagination(organizations, user?._id);
+  const invitationPagination = useListPagination(myInvitations, user?._id);
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : "U";
 
   return (
@@ -211,7 +215,8 @@ export default function MyDashboardPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-              {organizations.map((org) => {
+              <ListPagination pagination={orgPagination} label="Organizations" />
+              {orgPagination.items.map((org) => {
                 const isOwner = org.role === "OWNER" || !org.role;
                 return (
                   <div
@@ -281,7 +286,8 @@ export default function MyDashboardPage() {
               </p>
             ) : (
               <div className="space-y-2.5">
-                {myInvitations.map((inv) => (
+                <ListPagination pagination={invitationPagination} label="Invitations" />
+                {invitationPagination.items.map((inv) => (
                   <div
                     key={inv._id}
                     className="p-3 bg-[#070b12] rounded-lg border border-white/5 space-y-2 text-xs"

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Environment from "../models/environment.model.js";
 import ApiKey from "../models/apiKey.model.js";
 
@@ -86,7 +87,7 @@ class ApiKeyService {
 
         // Save API Key
         const createdApiKey =
-            await ApiKey.create({
+            new ApiKey({
                 organizationId,
                 projectId,
                 ...(environmentId ? { environmentId } : {}),
@@ -101,17 +102,21 @@ class ApiKeyService {
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
-            projectId,
-            actor,
-            action: AUDIT_ACTIONS.API_KEY_CREATED,
-            entity: {
-                id: createdApiKey._id,
-                type: AUDIT_ENTITY_TYPES.API_KEY,
-                name: createdApiKey.name
-            },
-            metadata: {}
+        await mongoose.connection.transaction(async (session) => {
+            await createdApiKey.save({ session });
+            await auditLogService.log({
+                organizationId,
+                projectId,
+                actor,
+                action: AUDIT_ACTIONS.API_KEY_CREATED,
+                entity: {
+                    id: createdApiKey._id,
+                    type: AUDIT_ENTITY_TYPES.API_KEY,
+                    name: createdApiKey.name
+                },
+                metadata: {},
+                session
+            });
         });
 
         return {
@@ -123,7 +128,8 @@ class ApiKeyService {
     async getProjectApiKeys(
         organizationId,
         projectId,
-        userId
+        userId,
+        { skip = 0, limit = 200 } = {}
     ) {
         await _getOrganizationById(organizationId);
 
@@ -143,7 +149,7 @@ class ApiKeyService {
         const apiKeys = await ApiKey.find({
             organizationId,
             projectId
-        }).sort({ createdAt: -1 });
+        }).skip(skip).limit(limit).sort({ createdAt: -1, _id: -1 });
 
         return apiKeys.map(serializeApiKey);
     }
@@ -261,29 +267,31 @@ class ApiKeyService {
             apiKey.expiresAt = expiresAt;
         }
 
-        await apiKey.save();
-
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
-            projectId,
-            actor,
-            action: AUDIT_ACTIONS.API_KEY_UPDATED,
-            entity: {
-                id: apiKey._id,
-                type: AUDIT_ENTITY_TYPES.API_KEY,
-                name: apiKey.name
-            },
-            metadata: {
-                previousValues,
-                updatedValues: {
-                    name: apiKey.name,
-                    description: apiKey.description,
-                    expiresAt: apiKey.expiresAt
+        await mongoose.connection.transaction(async (session) => {
+            await apiKey.save({ session });
+            await auditLogService.log({
+                organizationId,
+                projectId,
+                actor,
+                session,
+                action: AUDIT_ACTIONS.API_KEY_UPDATED,
+                entity: {
+                    id: apiKey._id,
+                    type: AUDIT_ENTITY_TYPES.API_KEY,
+                    name: apiKey.name
+                },
+                metadata: {
+                    previousValues,
+                    updatedValues: {
+                        name: apiKey.name,
+                        description: apiKey.description,
+                        expiresAt: apiKey.expiresAt
+                    }
                 }
-            }
+            });
         });
 
         return serializeApiKey(apiKey);
@@ -368,25 +376,27 @@ class ApiKeyService {
         apiKey.lastRotatedAt = new Date();
         apiKey.rotatedBy = userId;
 
-        await apiKey.save();
-
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
-            projectId,
-            actor,
-            action: AUDIT_ACTIONS.API_KEY_ROTATED,
-            entity: {
-                id: apiKey._id,
-                type: AUDIT_ENTITY_TYPES.API_KEY,
-                name: apiKey.name
-            },
-            metadata: {
-                previousPublicKeyId,
-                publicKeyId: apiKey.publicKeyId
-            }
+        await mongoose.connection.transaction(async (session) => {
+            await apiKey.save({ session });
+            await auditLogService.log({
+                organizationId,
+                projectId,
+                actor,
+                session,
+                action: AUDIT_ACTIONS.API_KEY_ROTATED,
+                entity: {
+                    id: apiKey._id,
+                    type: AUDIT_ENTITY_TYPES.API_KEY,
+                    name: apiKey.name
+                },
+                metadata: {
+                    previousPublicKeyId,
+                    publicKeyId: apiKey.publicKeyId
+                }
+            });
         });
 
         return {
@@ -446,24 +456,26 @@ class ApiKeyService {
         apiKey.revokedAt = new Date();
         apiKey.revokedBy = userId;
 
-        await apiKey.save();
-
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
-            projectId,
-            actor,
-            action: AUDIT_ACTIONS.API_KEY_REVOKED,
-            entity: {
-                id: apiKey._id,
-                type: AUDIT_ENTITY_TYPES.API_KEY,
-                name: apiKey.name
-            },
-            metadata: {
-                publicKeyId: apiKey.publicKeyId
-            }
+        await mongoose.connection.transaction(async (session) => {
+            await apiKey.save({ session });
+            await auditLogService.log({
+                organizationId,
+                projectId,
+                actor,
+                session,
+                action: AUDIT_ACTIONS.API_KEY_REVOKED,
+                entity: {
+                    id: apiKey._id,
+                    type: AUDIT_ENTITY_TYPES.API_KEY,
+                    name: apiKey.name
+                },
+                metadata: {
+                    publicKeyId: apiKey.publicKeyId
+                }
+            });
         });
 
         return {
@@ -521,24 +533,26 @@ class ApiKeyService {
         apiKey.archivedAt = new Date();
         apiKey.archivedBy = userId;
 
-        await apiKey.save();
-
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
-            projectId,
-            actor,
-            action: AUDIT_ACTIONS.API_KEY_ARCHIVED,
-            entity: {
-                id: apiKey._id,
-                type: AUDIT_ENTITY_TYPES.API_KEY,
-                name: apiKey.name
-            },
-            metadata: {
-                publicKeyId: apiKey.publicKeyId
-            }
+        await mongoose.connection.transaction(async (session) => {
+            await apiKey.save({ session });
+            await auditLogService.log({
+                organizationId,
+                projectId,
+                actor,
+                session,
+                action: AUDIT_ACTIONS.API_KEY_ARCHIVED,
+                entity: {
+                    id: apiKey._id,
+                    type: AUDIT_ENTITY_TYPES.API_KEY,
+                    name: apiKey.name
+                },
+                metadata: {
+                    publicKeyId: apiKey.publicKeyId
+                }
+            });
         });
 
         return {
@@ -582,28 +596,29 @@ class ApiKeyService {
                 organizationId
             );
 
-        await ApiKey.deleteOne({
-            _id: apiKey._id,
-            projectId,
-            organizationId
-        });
-
         const actor =
             await auditLogService.getActor(userId);
 
-        await auditLogService.log({
-            organizationId,
-            projectId,
-            actor,
-            action: AUDIT_ACTIONS.API_KEY_DELETED,
-            entity: {
-                id: apiKey._id,
-                type: AUDIT_ENTITY_TYPES.API_KEY,
-                name: apiKey.name
-            },
-            metadata: {
-                publicKeyId: apiKey.publicKeyId
-            }
+        await mongoose.connection.transaction(async (session) => {
+            const result = await ApiKey.deleteOne({
+                _id: apiKey._id, projectId, organizationId, status: API_KEY_STATUS.ARCHIVED
+            }, { session });
+            if (!result.deletedCount) throw new ApiError(409, "Only archived keys can be deleted.");
+            await auditLogService.log({
+                organizationId,
+                projectId,
+                actor,
+                session,
+                action: AUDIT_ACTIONS.API_KEY_DELETED,
+                entity: {
+                    id: apiKey._id,
+                    type: AUDIT_ENTITY_TYPES.API_KEY,
+                    name: apiKey.name
+                },
+                metadata: {
+                    publicKeyId: apiKey.publicKeyId
+                }
+            });
         });
 
         return {

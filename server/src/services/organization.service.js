@@ -133,11 +133,11 @@ class OrganizationService {
     }
 
 
-    async getUserOrganizations(userId) {
+    async getUserOrganizations(userId, { skip = 0, limit = 200 } = {}) {
         const memberships = await Membership.find({
             userId,
             status: MEMBERSHIP_STATUS.ACTIVE
-        }).populate({
+        }).sort({ _id: 1 }).skip(skip).limit(limit).populate({
             path: "organizationId",
             select: "-__v"
         });

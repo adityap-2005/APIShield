@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import integrationService from "../services/integration.service.js";
 
 class IntegrationController {
@@ -35,7 +36,8 @@ class IntegrationController {
             await integrationService.getIntegrations(
                 req.user._id,
                 organizationId,
-                projectId
+                projectId,
+                listPage(req, res)
             );
 
         return res.status(200).json({

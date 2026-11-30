@@ -44,6 +44,12 @@ try {
         await delay(250);
     }
 
+    const { RateLimitBucket, incrementRateLimit } = await import("../src/models/rateLimitBucket.model.js");
+    await RateLimitBucket.createIndexes();
+    const counts = await Promise.all(Array.from({ length: 16 }, () =>
+        incrementRateLimit("verification-only", new Date(Date.now() + 60000))
+    ));
+    assert.deepEqual(counts.sort((left, right) => left - right), Array.from({ length: 16 }, (_, index) => index + 1));
     const { default: app } = await import("../src/app.js");
     const { default: User } = await import("../src/models/user.model.js");
     const { default: Organization } = await import("../src/models/organization.model.js");
@@ -88,6 +94,8 @@ try {
     assert.equal(validatedCallback.status, 400);
     assert.equal((await validatedCallback.json()).message, "Google authorization code missing.");
 
+    assert.equal((await fetch(base.replace(/\/api\/v1$/, "/ready"))).status, 200);
+
     const credentials = { email: user.email, password: "Local test password!" };
     const denied = await send("/auth/login", { method: "POST", body: credentials, requestOrigin: "https://untrusted.example.test" });
     assert.equal(denied.status, 403);
@@ -95,6 +103,7 @@ try {
     const login = await send("/auth/login", { method: "POST", body: credentials });
     assert.equal(login.status, 200, login.ok ? undefined : await login.clone().text());
     assert.equal(login.headers.get("access-control-allow-origin"), origin);
+    assert.equal(login.headers.get("ratelimit-limit"), "15");
     assert.match(login.headers.getSetCookie()[0], /HttpOnly/i);
     const initialToken = (await login.json()).accessToken;
     const firstCookie = cookie(login);
@@ -103,6 +112,20 @@ try {
     const token = (await refreshed.json()).accessToken;
     assert.equal((await send("/auth/refresh", { method: "POST", session: firstCookie })).status, 409);
     assert.equal((await send("/auth/me", { token })).status, 200);
+
+    const invitationsPath = `/organizations/${org._id}/invitations`;
+    const invitations = await Promise.all([0, 1].map(() => send(invitationsPath, {
+        method: "POST", token, body: { email: "invited@example.test", role: "DEVELOPER" }
+    })));
+    assert.deepEqual(invitations.map((response) => response.status).sort(), [201, 409]);
+    const firstInvitePage = await send(`${invitationsPath}?limit=1`, { token });
+    assert.equal(firstInvitePage.status, 200);
+    assert.equal(firstInvitePage.headers.get("X-Page-Limit"), "1");
+    assert.equal((await firstInvitePage.json()).data.length, 1);
+    const nextInvitePage = await send(`${invitationsPath}?limit=1&page=2`, { token });
+    assert.equal((await nextInvitePage.json()).data.length, 0);
+    assert.equal((await send(`${scope}/leave`, { method: "DELETE", token })).status, 409);
+    assert.equal((await send(`/organizations/${org._id}/audit-logs?limit=1000`, { token })).status, 400);
 
     const environment = await send(`${scope}/integrations/${integration._id}/environments`, {
         method: "POST", token, body: { name: "TEST" }
@@ -118,6 +141,7 @@ try {
     const createdKey = await send(`${scope}/api-keys`, { method: "POST", token, body: { name: "Verify key", environmentId } });
     assert.equal(createdKey.status, 201, createdKey.ok ? undefined : await createdKey.clone().text());
     const { apiKey, apiKeyDetails } = (await createdKey.json()).data;
+    assert.equal((await send(`${scope}/api-keys/${apiKeyDetails._id}`, { method: "DELETE", token })).status, 409);
     await ApiUsage.create({
         organizationId: org._id, projectId: project._id, upstreamApiId: upstreamId,
         environmentId, apiKeyId: apiKeyDetails._id, method: "GET", endpoint: "upstream",

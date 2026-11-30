@@ -1,3 +1,7 @@
+import auditLogService from "./auditLog.service.js";
+import { AUDIT_ACTIONS } from "../constants/auditActions.js";
+import { AUDIT_ENTITY_TYPES } from "../constants/auditEntityTypes.js";
+import { validateUpstreamConfig } from "../utils/upstreamConfig.js";
 import mongoose from "mongoose";
 import Integration from "../models/integration.model.js";
 import ApiError from "../utils/ApiError.js";
@@ -117,6 +121,13 @@ class IntegrationService {
             );
         }
 
+        validateUpstreamConfig({
+            baseUrl,
+            path,
+            authentication: authentication || { type: "NONE" },
+            credential: upstreamCredential
+        });
+
         const session = await mongoose.startSession();
 
         try {
@@ -208,6 +219,12 @@ class IntegrationService {
                 throw error;
             }
 
+            const actor = await auditLogService.getActor(userId);
+            await auditLogService.log({
+                organizationId, projectId, actor, session, action: AUDIT_ACTIONS.INTEGRATION_CREATED,
+                entity: { id: createdIntegration._id, type: AUDIT_ENTITY_TYPES.INTEGRATION, name: createdIntegration.name },
+                metadata: { upstreamApiId: createdUpstreamApi._id }
+            });
             await session.commitTransaction();
 
             createdUpstreamApi.encryptedCredential = undefined;
@@ -234,7 +251,8 @@ class IntegrationService {
     async getIntegrations(
         userId,
         organizationId,
-        projectId
+        projectId,
+        { skip = 0, limit = 200 } = {}
     ) {
         await _getOrganizationById(
             organizationId
@@ -260,8 +278,9 @@ class IntegrationService {
             await Integration.find({
                 organizationId,
                 projectId
-            }).sort({
-                createdAt: -1
+            }).skip(skip).limit(limit).sort({
+                createdAt: -1,
+                    _id: -1
             });
 
         const integrationIds =
@@ -415,7 +434,14 @@ class IntegrationService {
             }
         }
 
-        await integration.save();
+        const actor = await auditLogService.getActor(userId);
+        await mongoose.connection.transaction(async (session) => {
+            await integration.save({ session });
+            await auditLogService.log({
+                organizationId, projectId, actor, session, action: AUDIT_ACTIONS.INTEGRATION_UPDATED,
+                entity: { id: integration._id, type: AUDIT_ENTITY_TYPES.INTEGRATION, name: integration.name }
+            });
+        });
 
         return integration;
     }
@@ -477,7 +503,14 @@ class IntegrationService {
 
         integration.status = "DISABLED";
 
-        await integration.save();
+        const actor = await auditLogService.getActor(userId);
+        await mongoose.connection.transaction(async (session) => {
+            await integration.save({ session });
+            await auditLogService.log({
+                organizationId, projectId, actor, session, action: AUDIT_ACTIONS.INTEGRATION_DISABLED,
+                entity: { id: integration._id, type: AUDIT_ENTITY_TYPES.INTEGRATION, name: integration.name }
+            });
+        });
 
         return integration;
     }

@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 import axiosInstance from "./axiosInstance";
 
 const apiKeysApi = {
@@ -13,7 +14,7 @@ const apiKeysApi = {
   // Returns: { success, message, data: [apiKey] }
   // keyHash is excluded from the response
   getAll: (organizationId, projectId) =>
-    axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/api-keys`),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/api-keys`, { params })),
 
   // GET /api/v1/organizations/:organizationId/projects/:projectId/api-keys/:apiKeyId
   // Returns: { success, message, data: apiKey }

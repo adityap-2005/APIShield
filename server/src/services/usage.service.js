@@ -1,3 +1,4 @@
+import ApiKey from "../models/apiKey.model.js";
 
 import ApiUsage from "../models/apiUsage.model.js";
 import UpstreamApi from "../models/upstreamApi.model.js";
@@ -6,6 +7,12 @@ class UsageService {
     async recordUsage(usageData) {
         const usedAt = new Date();
         const usageRecord = await ApiUsage.create(usageData);
+
+        await ApiKey.updateOne(
+            { _id: usageData.apiKeyId, organizationId: usageData.organizationId, projectId: usageData.projectId },
+            { $max: { lastUsedAt: usedAt } },
+            { timestamps: false }
+        );
 
         if (usageData.upstreamApiId) {
             try {

@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 import integrationsApi from "../api/integrations";
 /**
  * ApiKeysPage.jsx
@@ -345,12 +347,15 @@ export default function ApiKeysPage() {
   const currentProject = projects.find((p) => p._id === selectedProjectId);
   const canManage = canManageApiKeys(currentProject);
 
+  const listPagination = useListPagination(apiKeys, activeOrg?._id + ":" + selectedProjectId);
+
   if (loadingProjects) {
     return <LoadingSpinner message="Loading workspace projects..." />;
   }
 
   return (
     <div className="space-y-6">
+      <ListPagination pagination={listPagination} label="API keys" />
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -408,7 +413,7 @@ export default function ApiKeysPage() {
         <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
           {/* Mobile Card List View (< 640px) */}
           <div className="sm:hidden divide-y divide-white/5">
-            {apiKeys.map((k) => {
+            {listPagination.items.map((k) => {
               const isRevoked = k.status === "REVOKED";
               const isExpired = k.status === "EXPIRED" || (k.status === "ACTIVE" && Boolean(k.expiresAt) && new Date(k.expiresAt) <= new Date());
               const isArchived = k.status === "ARCHIVED";
@@ -510,7 +515,7 @@ export default function ApiKeysPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {apiKeys.map((k) => {
+                {listPagination.items.map((k) => {
                   const isRevoked = k.status === "REVOKED";
                   const isExpired = k.status === "EXPIRED" || (k.status === "ACTIVE" && Boolean(k.expiresAt) && new Date(k.expiresAt) <= new Date());
                   const isArchived = k.status === "ARCHIVED";

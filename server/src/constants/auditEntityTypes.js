@@ -1,4 +1,6 @@
 export const AUDIT_ENTITY_TYPES = {
+    INTEGRATION: "INTEGRATION",
+    UPSTREAM_API: "UPSTREAM_API",
 
     USER: "USER",
 

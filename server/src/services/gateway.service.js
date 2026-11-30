@@ -1,3 +1,5 @@
+import { validateUpstreamConfig } from "../utils/upstreamConfig.js";
+import { publicLookup, upstreamUrl } from "../utils/upstreamUrl.js";
 import Environment from "../models/environment.model.js";
 import axios from "axios";
 
@@ -174,6 +176,10 @@ class GatewayService {
 
         } catch (error) {
 
+            if (error instanceof ApiError) {
+                await recordUsage(error.statusCode);
+                throw error;
+            }
             if (axios.isAxiosError(error)) {
                 console.error("Gateway upstream error:", {
                     upstreamApiId: upstreamApi._id.toString(),
@@ -185,7 +191,6 @@ class GatewayService {
             }
 
             const statusCode =
-                error.response?.status ||
                 (
                     error.code === "ECONNABORTED" ||
                         error.code === "ETIMEDOUT"
@@ -226,17 +231,24 @@ class GatewayService {
         queryParams = {},
         body
     }) {
+        const authentication = upstreamApi.authentication || { type: "NONE" };
+        validateUpstreamConfig({
+            baseUrl: upstreamApi.baseUrl, path: upstreamApi.path, authentication,
+            credential: credential ?? undefined
+        });
         const config = {
             method,
-            url: `${upstreamApi.baseUrl}${upstreamApi.path}`,
+            url: upstreamUrl(upstreamApi.baseUrl, upstreamApi.path, upstreamApi.authentication?.type),
+            lookup: publicLookup,
+            proxy: false,
+            maxRedirects: 0,
+            maxContentLength: 1024 * 1024,
+            maxBodyLength: 100 * 1024,
             timeout: 5000,
             params: {
                 ...queryParams
             }
         };
-
-        const authentication =
-            upstreamApi.authentication || {};
 
         if (authentication.type === "API_KEY_QUERY") {
             config.params[authentication.keyName] = credential;

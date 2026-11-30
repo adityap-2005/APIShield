@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 import axiosInstance from "./axiosInstance";
 
 const organizationsApi = {
@@ -8,7 +9,7 @@ const organizationsApi = {
 
   // GET /api/v1/organizations
   getAll: () =>
-    axiosInstance.get("/organizations"),
+    readListPages((params) => axiosInstance.get("/organizations", { params })),
 
   // PATCH /api/v1/organizations/:organizationId
   // Body: { name?, description?, website? }

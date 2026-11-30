@@ -53,15 +53,12 @@ class AnalyticsService {
             }
             return date;
         };
-        const start = from === undefined ? null : parseDay(from);
-        const end = to === undefined ? null : parseDay(to);
+        const day = 86400000;
+        const end = to === undefined ? new Date(Math.floor(Date.now() / day) * day) : parseDay(to);
+        const start = from === undefined ? new Date(end.getTime() - 89 * day) : parseDay(from);
         if (start && end && start > end) throw new ApiError(400, "Start date must precede end date.");
-        if (start || end) {
-            scope.createdAt = {
-                ...(start && { $gte: start }),
-                ...(end && { $lt: new Date(end.getTime() + 86400000) })
-            };
-        }
+        if (end.getTime() - start.getTime() >= 366 * day) throw new ApiError(400, "Analytics range is limited to 366 days.");
+        scope.createdAt = { $gte: start, $lt: new Date(end.getTime() + day) };
         if (method !== undefined) {
             if (typeof method !== "string" || !/^[A-Z]{3,12}$/.test(method)) {
                 throw new ApiError(400, "Invalid analytics HTTP method.");

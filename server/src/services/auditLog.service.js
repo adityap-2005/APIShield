@@ -34,17 +34,19 @@ class AuditLogService {
         actor,
         action,
         entity,
-        metadata = {}
+        metadata = {},
+        session
     }) {
 
-        return await AuditLog.create({
+        const [log] = await AuditLog.create([{
             organizationId,
             projectId,
             actor,
             action,
             entity,
             metadata
-        });
+        }], { session });
+        return log;
     }
 
     async getOrganizationAuditLogs(
@@ -92,7 +94,8 @@ class AuditLogService {
         const logs =
             await AuditLog.find(query)
                 .sort({
-                    createdAt: -1
+                    createdAt: -1,
+                    _id: -1
                 })
                 .skip(skip)
                 .limit(limit)

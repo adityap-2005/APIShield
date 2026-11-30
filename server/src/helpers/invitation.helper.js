@@ -71,20 +71,12 @@ export function _validateInvitationExpiry(
 
     }
 
-export async function _checkPendingInvitation(organizationId, email) {
+export async function _checkPendingInvitation(organizationId, email, session) {
 
-        const invitation = await Invitation.findOne({
-            organizationId,
-            email,
-            status: INVITATION_STATUS.PENDING
-        });
-
-        if (invitation) {
-            throw new ApiError(
-                409,
-                "A pending invitation already exists."
-            );
-        }
+        const invitation = await Invitation.exists({
+            organizationId, email, status: INVITATION_STATUS.PENDING, expiresAt: { $gt: new Date() }
+        }).session(session);
+        if (invitation) throw new ApiError(409, "A pending invitation already exists.");
     }
 
 export async function _validateOrganizationInvitation(
@@ -150,18 +142,20 @@ export async function _checkExistingMember(organizationId, email, inviterId) {
         organizationId,
         inviterId,
         email,
-        role
+        role,
+        session
     ) {
         const expiresAt = new Date();
         expiresAt.setDate(expiresAt.getDate() + 7);
 
-        return Invitation.create({
+        const [invitation] = await Invitation.create([{
             organizationId,
             email,
             role,
             invitedBy: inviterId,
             expiresAt
-        });
+        }], { session });
+        return invitation;
     }
 
     export async function _checkExistingMembership(invitation, user) {
@@ -184,6 +178,7 @@ export async function _checkExistingMember(organizationId, email, inviterId) {
         session.startTransaction();
 
         try {
+            await transitionInvitation(invitation._id, INVITATION_STATUS.ACCEPTED, "acceptedAt", session);
             let membership = await Membership.findOne({
                 userId: user._id,
                 organizationId: invitation.organizationId
@@ -217,10 +212,6 @@ export async function _checkExistingMember(organizationId, email, inviterId) {
                 membership = memberships[0];
             }
 
-            invitation.status = INVITATION_STATUS.ACCEPTED;
-            invitation.acceptedAt = new Date();
-            await invitation.save({ session });
-
             const actor = await auditLogService.getActor(user._id);
             await auditLogService.log({
                 organizationId: invitation.organizationId,
@@ -252,16 +243,21 @@ export async function _checkExistingMember(organizationId, email, inviterId) {
         }
     }
 
-    export async function _rejectInvitation(invitation) {
-        invitation.status = INVITATION_STATUS.REJECTED;
-        invitation.rejectedAt = new Date();
-        await invitation.save();
-        return invitation;
-    }
+async function transitionInvitation(id, status, timestamp, session) {
+    const now = new Date();
+    const invitation = await Invitation.findOneAndUpdate(
+        { _id: id, status: INVITATION_STATUS.PENDING, expiresAt: { $gt: now } },
+        { $set: { status, [timestamp]: now } },
+        { new: true, session }
+    );
+    if (!invitation) throw new ApiError(409, "Invitation is no longer pending.");
+    return invitation;
+}
 
-    export async function _cancelInvitation(invitation) {
-        invitation.status = INVITATION_STATUS.CANCELLED;
-        invitation.cancelledAt = new Date();
-        await invitation.save();
-        return invitation;
-    }
+export function _rejectInvitation(invitation) {
+    return transitionInvitation(invitation._id, INVITATION_STATUS.REJECTED, "rejectedAt");
+}
+
+export function _cancelInvitation(invitation) {
+    return transitionInvitation(invitation._id, INVITATION_STATUS.CANCELLED, "cancelledAt");
+}

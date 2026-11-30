@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useLocation } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -115,12 +117,15 @@ export default function InvitationsPage() {
     }
   };
 
+  const listPagination = useListPagination(invitations, JSON.stringify([targetOrgId, isOrgContext]));
+
   if (loading) {
     return <LoadingSpinner message="Loading invitations..." />;
   }
 
   return (
     <div className="space-y-8">
+      <ListPagination pagination={listPagination} label="Invitations" />
       <div className="page-header">
         <div>
           <h1 className="page-title flex items-center gap-2">
@@ -150,7 +155,7 @@ export default function InvitationsPage() {
             <EmptyState message="You have no pending workspace invitations." />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {invitations.map((inv) => (
+              {listPagination.items.map((inv) => (
                 <div
                   key={inv._id}
                   className="card bg-[#161b22] border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl"
@@ -204,7 +209,7 @@ export default function InvitationsPage() {
             <div>
               {/* Mobile Card List */}
               <div className="sm:hidden space-y-3">
-                {invitations.map((inv) => (
+                {listPagination.items.map((inv) => (
                   <div
                     key={inv._id}
                     className="bg-[#0e131f] border border-white/10 rounded-xl p-4 shadow-md space-y-3"
@@ -261,7 +266,7 @@ export default function InvitationsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {invitations.map((inv) => (
+                    {listPagination.items.map((inv) => (
                       <tr key={inv._id}>
                         <td className="font-medium text-white font-mono text-xs">{inv.email}</td>
                         <td>

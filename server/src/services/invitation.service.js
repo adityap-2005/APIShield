@@ -1,3 +1,5 @@
+import ApiError from "../utils/ApiError.js";
+import { withOrganizationWrite } from "../helpers/organizationWrite.js";
 import Invitation from "../models/invitation.model.js";
 
 import auditLogService from "./auditLog.service.js";
@@ -35,6 +37,9 @@ class InvitationService {
     ) {
         const { email, role } = invitationData;
 
+        if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+            throw new ApiError(400, "Valid invitation email is required.");
+        }
         const normalizedEmail = email.trim().toLowerCase();
 
         await _getOrganizationById(
@@ -54,51 +59,57 @@ class InvitationService {
             inviterId
         );
 
-        await _checkPendingInvitation(
-            organizationId,
-            normalizedEmail
-        )
-
-        const invitation =
-            await _createInvitation(
-                organizationId,
-                inviterId,
-                normalizedEmail,
-                role
-            );
-
         const actor =
             await auditLogService.getActor(inviterId);
 
-        await auditLogService.log({
-            organizationId,
+        return withOrganizationWrite(organizationId, async (session) => {
+            await _checkPendingInvitation(
+                organizationId,
+                normalizedEmail,
+                session
+            );
 
-            actor,
+            const invitation =
+                await _createInvitation(
+                    organizationId,
+                    inviterId,
+                    normalizedEmail,
+                    role,
+                    session
+                );
 
-            action:
-                AUDIT_ACTIONS.MEMBER_INVITED,
+            await auditLogService.log({
+                organizationId,
 
-            entity: {
-                id: invitation._id,
-                type:
-                    AUDIT_ENTITY_TYPES.MEMBER,
-                name: normalizedEmail
-            },
+                actor,
+                session,
 
-            metadata: {
-                invitedEmail: normalizedEmail,
-                role,
-                invitationExpiresAt:
-                    invitation.expiresAt
-            }
+                action:
+                    AUDIT_ACTIONS.MEMBER_INVITED,
+
+                entity: {
+                    id: invitation._id,
+                    type:
+                        AUDIT_ENTITY_TYPES.MEMBER,
+                    name: normalizedEmail
+                },
+
+                metadata: {
+                    invitedEmail: normalizedEmail,
+                    role,
+                    invitationExpiresAt:
+                        invitation.expiresAt
+                }
+            });
+
+            return invitation;
         });
-
-        return invitation;
     }
 
     async getOrganizationInvitations(
         organizationId,
-        userId
+        userId,
+        { skip = 0, limit = 200 } = {}
     ) {
         await _getOrganizationById(
             organizationId
@@ -111,24 +122,26 @@ class InvitationService {
 
         const invitations = await Invitation.find({
             organizationId
-        })
+        }).skip(skip).limit(limit)
             .populate(
                 "invitedBy",
                 "name email avatar"
             )
             .sort({
-                createdAt: -1
+                createdAt: -1,
+                    _id: -1
             });
 
         return invitations;
     }
 
-    async getMyInvitations(email) {
+    async getMyInvitations(email, { skip = 0, limit = 200 } = {}) {
 
         const invitations = await Invitation.find({
             email,
-            status: INVITATION_STATUS.PENDING
-        })
+            status: INVITATION_STATUS.PENDING,
+            expiresAt: { $gt: new Date() }
+        }).skip(skip).limit(limit)
             .populate(
                 "organizationId",
                 "name slug"
@@ -138,7 +151,8 @@ class InvitationService {
                 "name email"
             )
             .sort({
-                createdAt: -1
+                createdAt: -1,
+                    _id: -1
             });
 
         return invitations;

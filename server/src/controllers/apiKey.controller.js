@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import apiKeyService from "../services/apiKey.service.js";
 
 class ApiKeyController {
@@ -29,7 +30,8 @@ class ApiKeyController {
                 await apiKeyService.getProjectApiKeys(
                     req.params.organizationId,
                     req.params.projectId,
-                    req.user._id
+                    req.user._id,
+                    listPage(req, res)
                 );
 
             return res.status(200).json({

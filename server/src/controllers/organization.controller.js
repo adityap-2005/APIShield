@@ -1,3 +1,4 @@
+import { listPage } from "../utils/listPage.js";
 import organizationService from "../services/organization.service.js";
 
 class OrganizationController {
@@ -28,7 +29,8 @@ class OrganizationController {
 
             const organizations =
                 await organizationService.getUserOrganizations(
-                    req.user._id
+                    req.user._id,
+                    listPage(req, res)
                 );
 
             return res.status(200).json({

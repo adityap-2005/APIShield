@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 /**
  * projects.js
  *
@@ -18,7 +19,7 @@ const projectsApi = {
   // GET /api/v1/organizations/:organizationId/projects
   // Returns: { success, message, data: [project] }
   getAll: (organizationId) =>
-    axiosInstance.get(`/organizations/${organizationId}/projects`),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/projects`, { params })),
 
   // GET /api/v1/organizations/:organizationId/projects/:projectId
   // Returns: { success, message, data: project }
@@ -49,7 +50,7 @@ const projectsApi = {
   // GET /api/v1/organizations/:organizationId/projects/:projectId/members
   // Returns: { success, message, data: [{ projectMembershipId, projectRole, organizationRole, status, user }] }
   getMembers: (organizationId, projectId) =>
-    axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/members`),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/projects/${projectId}/members`, { params })),
 
   // DELETE /api/v1/organizations/:organizationId/projects/:projectId/members/:membershipId
   // membershipId here = the Membership _id (not ProjectMembership _id)

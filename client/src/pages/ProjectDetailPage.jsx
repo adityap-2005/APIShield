@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 import { useAuth } from "../context/AuthContext";
 import { useState, useEffect } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
@@ -163,6 +165,8 @@ export default function ProjectDetailPage() {
     }
   };
 
+  const listPagination = useListPagination(projectMembers, JSON.stringify([targetOrgId, projectId]));
+
   if (loading) {
     return <LoadingSpinner message="Loading project overview..." />;
   }
@@ -185,6 +189,7 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="space-y-6">
+      <ListPagination pagination={listPagination} label="Project members" />
       {/* ── HEADER & BREADCRUMBS ──────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -311,7 +316,7 @@ export default function ProjectDetailPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
-              {projectMembers.map((pm) => {
+              {listPagination.items.map((pm) => {
                 const uName = pm.user?.name || "Project Member";
                 const uEmail = pm.user?.email || "";
                 const initials = uName

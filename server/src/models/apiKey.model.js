@@ -106,7 +106,8 @@ const apiKeySchema = new mongoose.Schema({
         default: null,
     },
 }, {
-    timestamps: true
+    timestamps: true,
+    optimisticConcurrency: true
 });
 
 const ApiKey = mongoose.model("ApiKey", apiKeySchema);

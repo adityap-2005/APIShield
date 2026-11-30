@@ -1,3 +1,5 @@
+import ListPagination from "../components/ListPagination";
+import { useListPagination } from "../utils/useListPagination";
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -109,6 +111,8 @@ export default function ProjectsPage() {
     }
   };
 
+  const listPagination = useListPagination(projects, orgId);
+
   if (!orgId) {
     return <EmptyState message="No active organization selected." />;
   }
@@ -119,6 +123,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
+      <ListPagination pagination={listPagination} label="Projects" />
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -169,7 +174,7 @@ export default function ProjectsPage() {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {projects.map((project) => (
+            {listPagination.items.map((project) => (
               <div
                 key={project._id}
                 className="bg-[#0e131f] border border-white/10 hover:border-white/20 rounded-xl p-5 shadow-lg transition-all flex flex-col justify-between"

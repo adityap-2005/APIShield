@@ -1,3 +1,4 @@
+import { readListPages } from "./readListPages";
 /**
  * members.js
  *
@@ -11,7 +12,7 @@ const membersApi = {
   // GET /api/v1/organizations/:organizationId/members
   // Returns: { success, message, data: [{ membershipId, user, role, status, joinedAt }] }
   getAll: (organizationId) =>
-    axiosInstance.get(`/organizations/${organizationId}/members`),
+    readListPages((params) => axiosInstance.get(`/organizations/${organizationId}/members`, { params })),
 
   // PATCH /api/v1/organizations/:organizationId/members/:memberId/role
   // memberId = the Membership document _id (called membershipId in the response)

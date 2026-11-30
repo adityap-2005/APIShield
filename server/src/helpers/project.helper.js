@@ -1,3 +1,5 @@
+import Membership from "../models/membership.model.js";
+import { MEMBERSHIP_STATUS } from "../constants/membershipStatus.js";
 import Project from "../models/project.model.js";
 import ProjectMembership from "../models/projectMembership.model.js";
 import ApiError from "../utils/ApiError.js";
@@ -24,28 +26,19 @@ export async function _getProjectBySlug(slug, organizationId) {
         });
     }
 
-export async function _validateLastProjectAdmin(
-        projectMembership
-    ) {
-        if (
-            projectMembership.role !== PROJECT_ROLES.PROJECT_ADMIN
-        ) {
-            return;
-        }
+export async function _validateLastProjectAdmin(projectMembership, session) {
+    if (projectMembership.role !== PROJECT_ROLES.PROJECT_ADMIN) return;
 
-        const adminCount =
-            await ProjectMembership.countDocuments({
-                projectId: projectMembership.projectId,
-                role: PROJECT_ROLES.PROJECT_ADMIN,
-            });
-
-        if (adminCount <= 1) {
-            throw new ApiError(
-                409,
-                "Cannot remove the last Project Admin."
-            );
-        }
-    }
+    const otherAdmins = await ProjectMembership.distinct("membershipId", {
+        projectId: projectMembership.projectId,
+        _id: { $ne: projectMembership._id },
+        role: PROJECT_ROLES.PROJECT_ADMIN
+    }).session(session);
+    const activeAdmin = await Membership.exists({
+        _id: { $in: otherAdmins }, status: MEMBERSHIP_STATUS.ACTIVE
+    }).session(session);
+    if (!activeAdmin) throw new ApiError(409, "Cannot remove the last Project Admin.");
+}
 
 export function _validateProjectRole(projectMembership, allowedRoles) {
         if (!allowedRoles.includes(projectMembership.role)) {

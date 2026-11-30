@@ -1,29 +1,26 @@
-import dotenv from "dotenv";
+import ApiError from "../utils/ApiError.js";
 
-dotenv.config();
+export default function errorHandler(error, req, res, next) {
+    if (res.headersSent) return next(error);
 
-const errorHandler = (err, req, res, next) => {
-
-    const statusCode = err.statusCode || 500;
-    const message = err.message || "Internal Server error !"
-
-    if(process.env.NODE_ENV === "development"){
-        console.error("\n========== ERROR ==========");
-        console.error("Message:", message);
-        console.error("Status:", statusCode);
-        console.error("Method:", req.method);
-        console.error("URL:", req.originalUrl);
-        console.error("Stack:");
-        console.error(err.stack);
-        console.error("===========================\n");
+    let status = error instanceof ApiError ? error.statusCode : 500;
+    let message = error instanceof ApiError ? error.message : "Internal server error.";
+    if (error.name === "CastError" || error.name === "ValidationError" || error.type === "entity.parse.failed") {
+        status = 400;
+        message = "Invalid request data.";
+    } else if (error.type === "entity.too.large") {
+        status = 413;
+        message = "Request body is too large.";
+    } else if (error.code === 11000 || error.name === "VersionError" || error.code === 112) {
+        status = 409;
+        message = "The request conflicts with existing data. Refresh and retry.";
     }
-
-    res.status(statusCode).json({
+    if (status >= 500) {
+        console.error("Request failed", { method: req.method, route: req.route?.path, status, type: error.name });
+    }
+    return res.status(status).json({
         success: false,
-        message: message,
-        errors : err.errors || []
+        message,
+        errors: error instanceof ApiError && status < 500 ? error.errors : []
     });
-
-};
-
-export default errorHandler;
+}

@@ -1,16 +1,20 @@
+import { rateLimit, loginIdentity } from "../middleware/rateLimit.middleware.js";
 import express from "express";
 import authController from "../controllers/auth.controller.js";
 import protect from "../middleware/auth.middleware.js";
 import validateOrigin from "../middleware/origin.middleware.js";
 
 const router = express.Router();
+const authLimit = rateLimit({ scope: "auth-ip", limit: 60, windowMs: 60000 });
+const loginLimit = rateLimit({ scope: "login-account", limit: 15, windowMs: 60000, identify: loginIdentity });
 
-router.post("/register", authController.register);
+router.post("/register", authLimit, authController.register);
 
-router.post("/login", validateOrigin, authController.login);
+router.post("/login", validateOrigin, authLimit, loginLimit, authController.login);
 
 router.post(
     "/refresh",
+    authLimit,
     validateOrigin,
     authController.refresh.bind(authController)
 );
@@ -31,11 +35,13 @@ router.post(
 // Google OAuth
 router.get(
     "/google",
+    authLimit,
     authController.googleAuth.bind(authController)
 );
 
 router.get(
     "/google/callback",
+    authLimit,
     authController.googleCallback.bind(authController)
 );
 
