@@ -1,3 +1,4 @@
+import { projectDestination } from "../utils/workspaceNavigation";
 /**
  * ProjectSelector.jsx
  * Supabase-style Project Selector dropdown.
@@ -10,7 +11,7 @@ import { useOrg } from "../context/OrgContext";
 import CreateProjectModal from "./CreateProjectModal";
 
 export default function ProjectSelector() {
-  const { activeOrg, projects, activeProject, switchProject } = useOrg();
+  const { projects, activeProject, switchProject } = useOrg();
   const [isOpen, setIsOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const dropdownRef = useRef(null);
@@ -38,13 +39,10 @@ export default function ProjectSelector() {
   }, [isOpen]);
 
   const handleSelect = (project) => {
-    switchProject(project);
     setIsOpen(false);
-    // If on /projects/:oldProjectId or /org/:orgId/projects/:oldProjectId, update route
-    const match = location.pathname.match(/^(.*\/projects\/)[^/]+$/);
-    if (match) {
-      navigate(`${match[1]}${project._id}`);
-    }
+    if (activeProject?._id !== project._id) switchProject(project);
+    const destination = projectDestination(location.pathname, location.search, project._id);
+    if (destination && destination !== location.pathname + location.search) navigate(destination);
   };
 
   const projectName = activeProject?.name || (projects.length > 0 ? projects[0].name : "Select Project");

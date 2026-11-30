@@ -1,7 +1,8 @@
+import { projectDestination } from "../utils/workspaceNavigation";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
-import { useState, useEffect, useMemo, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useState, useEffect, useMemo, useRef, useLayoutEffect } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import projectsApi from "../api/projects";
 import integrationsApi from "../api/integrations";
@@ -20,7 +21,9 @@ import {
 } from "lucide-react";
 
 export default function IntegrationsPage() {
-  const { activeOrg, activeProject } = useOrg();
+  const { activeOrg, activeProject, switchProject, publishHierarchyResources } = useOrg();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [renameTarget, setRenameTarget] = useState(null);
   const [renameName, setRenameName] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -30,9 +33,7 @@ export default function IntegrationsPage() {
   // Project state
   const integrationRequest = useRef(0);
   const [projects, setProjects] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState(
-    searchParams.get("projectId") || activeProject?._id || ""
-  );
+  const selectedProjectId = searchParams.get("projectId") || activeProject?._id || projects[0]?._id || "";
   const [loadingProjects, setLoadingProjects] = useState(true);
 
   // Filters
@@ -74,10 +75,11 @@ export default function IntegrationsPage() {
     loadProjects();
   }, [activeOrg]);
 
-  // Sync selectedProjectId when activeProject changes
-  useEffect(() => {
-    setSelectedProjectId(searchParams.get("projectId") || activeProject?._id || "");
-  }, [activeProject, searchParams]);
+  const integrationScope = useRef(null);
+  useLayoutEffect(() => {
+    integrationScope.current = { organizationId: activeOrg?._id, projectId: selectedProjectId };
+    return () => { integrationScope.current = null; };
+  }, [activeOrg?._id, selectedProjectId]);
 
   // Load Integrations when project changes
   useEffect(() => {
@@ -104,9 +106,6 @@ export default function IntegrationsPage() {
       const response = await projectsApi.getAll(activeOrg._id);
       const projectList = response.data?.data || [];
       setProjects(projectList);
-      if (projectList.length > 0 && !selectedProjectId) {
-        setSelectedProjectId(projectList[0]._id);
-      }
     } catch {
       setError("Failed to load workspace projects.");
     } finally {
@@ -115,16 +114,21 @@ export default function IntegrationsPage() {
   };
 
   const loadIntegrations = async (projectId) => {
+    const scope = integrationScope.current;
+    if (!scope || scope.projectId !== projectId || scope.organizationId !== activeOrg?._id) return;
     const request = ++integrationRequest.current;
     try {
       setLoadingData(true);
       setError("");
       const response = await integrationsApi.getAll(activeOrg._id, projectId);
-      if (request === integrationRequest.current) setIntegrations(response.data?.data || []);
+      if (request !== integrationRequest.current || integrationScope.current !== scope) return;
+      const rows = response.data?.data || [];
+      setIntegrations(rows);
+      publishHierarchyResources(activeOrg._id, projectId, rows);
     } catch {
-      if (request === integrationRequest.current) setError("Failed to load integrations for selected project.");
+      if (request === integrationRequest.current && integrationScope.current === scope) setError("Failed to load integrations for selected project.");
     } finally {
-      if (request === integrationRequest.current) setLoadingData(false);
+      if (request === integrationRequest.current && integrationScope.current === scope) setLoadingData(false);
     }
   };
 
@@ -283,8 +287,14 @@ export default function IntegrationsPage() {
           {/* Project Selector if multiple projects exist */}
           {projects.length > 1 && (
             <select
+              aria-label="Integration project"
               value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
+              onChange={(event) => {
+                const project = projects.find((item) => item._id === event.target.value);
+                if (!project) return;
+                switchProject(project);
+                navigate(projectDestination(location.pathname, location.search, project._id));
+              }}
               className="bg-[#0e131f] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
             >
               {projects.map((p) => (

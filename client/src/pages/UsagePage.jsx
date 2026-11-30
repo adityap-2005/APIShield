@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
-import analyticsApi from "../api/analytics";
+import { useAnalyticsReport } from "../utils/useAnalyticsReport";
 
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorMessage from "../components/ErrorMessage";
@@ -70,9 +70,6 @@ export default function UsagePage() {
 
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [analytics, setAnalytics] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   // Endpoint filter and pagination state
   const [searchQuery, setSearchQuery] = useState("");
@@ -81,24 +78,12 @@ export default function UsagePage() {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 7;
 
-  const loadUsageData = useCallback(async () => {
-    if (!orgId) return;
-    try {
-      setLoading(true);
-      setError("");
-      const response = await analyticsApi.getAnalytics(orgId, { from: from || undefined, to: to || undefined, method: methodFilter === "ALL" ? undefined : methodFilter, outcome: outcomeFilter === "ALL" ? undefined : outcomeFilter });
-      setAnalytics(response.data?.data || null);
-    } catch (err) {
-      setAnalytics(null);
-      setError(err.response?.data?.message || "Could not load analytics.");
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId, from, to, methodFilter, outcomeFilter]);
-
-  useEffect(() => {
-    loadUsageData();
-  }, [loadUsageData]);
+  const { analytics, loading, error, retry } = useAnalyticsReport(orgId, {
+    from: from || undefined,
+    to: to || undefined,
+    method: methodFilter === "ALL" ? undefined : methodFilter,
+    outcome: outcomeFilter === "ALL" ? undefined : outcomeFilter,
+  });
 
   const overview = analytics?.overview;
   const totalReqs = overview?.totalRequests || 0;
@@ -115,29 +100,16 @@ export default function UsagePage() {
 
   const rawTopEndpoints = useMemo(() => analytics?.topEndpoints || [], [analytics]);
 
-  // Filtered endpoints based on search, method, and outcome
+  // Method and outcome are applied by the API before it ranks endpoints.
   const filteredEndpoints = useMemo(() => {
-    return rawTopEndpoints.filter((ep) => {
-      const { path, query } = formatEndpointDisplay(ep.endpoint);
-      const matchSearch =
-        searchQuery === "" ||
-        path.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        query.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (ep.endpoint && ep.endpoint.toLowerCase().includes(searchQuery.toLowerCase()));
-
-      const epMethod = (ep.method || "GET").toUpperCase();
-      const matchMethod = methodFilter === "ALL" || epMethod === methodFilter;
-
-      let matchOutcome = true;
-      if (outcomeFilter === "SUCCESS") {
-        matchOutcome = ep.failed === 0;
-      } else if (outcomeFilter === "FAILED") {
-        matchOutcome = (ep.failed ?? 0) > 0;
-      }
-
-      return matchSearch && matchMethod && matchOutcome;
+    const search = searchQuery.trim().toLowerCase();
+    return rawTopEndpoints.filter((endpoint) => {
+      const { path, query } = formatEndpointDisplay(endpoint.endpoint);
+      return [path, query, endpoint.upstreamName, endpoint.integrationName].some(
+        (value) => value?.toLowerCase().includes(search)
+      );
     });
-  }, [rawTopEndpoints, searchQuery, methodFilter, outcomeFilter]);
+  }, [rawTopEndpoints, searchQuery]);
 
   // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(filteredEndpoints.length / pageSize));
@@ -149,7 +121,7 @@ export default function UsagePage() {
   // Reset page on search or filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, methodFilter, outcomeFilter]);
+  }, [orgId, from, to, searchQuery, methodFilter, outcomeFilter]);
 
   const handleTestEndpoint = (ep) => {
     const query = new URLSearchParams({ projectId: ep.projectId, upstreamApiId: ep.upstreamApiId, integrationId: ep.integrationId });
@@ -161,10 +133,6 @@ export default function UsagePage() {
     if (num >= 1_000) return (num / 1_000).toFixed(0) + "k";
     return num.toLocaleString();
   };
-
-  if (loading) {
-    return <LoadingSpinner message="Fetching API usage statistics..." />;
-  }
 
   return (
     <div className="space-y-6">
@@ -191,7 +159,7 @@ export default function UsagePage() {
         <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
       </div>
-      {error && <ErrorMessage message={error} onRetry={loadUsageData} />}
+      {error && <ErrorMessage message={error} onRetry={retry} />}
 
       {/* ── METRIC CARDS ──────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -244,7 +212,8 @@ export default function UsagePage() {
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search endpoints..."
+              placeholder="Search top 10 endpoints..."
+              aria-label="Search top 10 endpoints"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-[#0e131f] border border-white/10 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500/50 font-mono"
@@ -296,14 +265,18 @@ export default function UsagePage() {
         {/* Card Header */}
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-white tracking-tight">Endpoint usage</h2>
+            <h2 className="text-sm font-semibold text-white tracking-tight">Top 10 endpoints by requests</h2>
           </div>
           <div className="flex items-center gap-2 text-xs font-mono text-gray-400">
-            <span>Last 7 days</span>
+            <span>{from || to ? "Selected date range" : "Last 90 days"}</span>
           </div>
         </div>
 
-        {rawTopEndpoints.length === 0 ? (
+        {loading ? (
+          <LoadingSpinner message="Fetching endpoint usage..." />
+        ) : error ? (
+          <p className="p-5 text-sm">Endpoint usage is unavailable.</p>
+        ) : rawTopEndpoints.length === 0 ? (
           <div className="py-16 px-4 text-center">
             <div className="w-12 h-12 rounded-full bg-white/[0.03] border border-white/10 flex items-center justify-center mx-auto mb-3">
               <Activity className="w-5 h-5 text-gray-400" />
@@ -315,7 +288,7 @@ export default function UsagePage() {
           </div>
         ) : filteredEndpoints.length === 0 ? (
           <div className="py-12 px-4 text-center text-xs text-gray-400 font-mono">
-            No endpoints match the selected search or filter criteria.
+            No matches among the top 10 endpoints for the selected filters.
           </div>
         ) : (
           <>

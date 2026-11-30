@@ -8,12 +8,13 @@ import CreateOrgModal from "./CreateOrgModal";
 import { Building2, Plus } from "lucide-react";
 
 export default function Layout() {
-  const { fetchOrganizations, isLoading, error, activeOrg, organizations, switchOrg } = useOrg();
+  const { fetchOrganizations, isLoading, error, activeOrg, organizations, switchOrg, activeProject, projects, switchProject } = useOrg();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
-  const { organizationId } = useParams();
-  const { pathname } = useLocation();
+  const { organizationId, projectId } = useParams();
+  const { pathname, search } = useLocation();
+  const requestedProjectId = projectId || new URLSearchParams(search).get("projectId");
   const personalRoute = ["/dashboard", "/invitations", "/profile", "/settings/personal"].includes(pathname);
   const targetOrg = organizations.find((org) => org._id === organizationId);
 
@@ -30,6 +31,12 @@ export default function Layout() {
       }
     }
   }, [organizationId, organizations]);
+
+  useEffect(() => {
+    if (!requestedProjectId || (organizationId && activeOrg?._id !== organizationId)) return;
+    const project = projects.find((item) => item._id === requestedProjectId);
+    if (project && project._id !== activeProject?._id) switchProject(project);
+  }, [requestedProjectId, organizationId, activeOrg?._id, activeProject?._id, projects, switchProject]);
 
   if (isLoading) {
     return (

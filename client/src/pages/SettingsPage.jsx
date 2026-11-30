@@ -6,19 +6,12 @@ import EmptyState from "../components/EmptyState";
 import ConfirmModal from "../components/ConfirmModal";
 import { canManageOrg, canDeleteOrg } from "../utils/permissions";
 import {
-  Settings,
-  Building2,
-  Globe,
   Trash2,
   Check,
   AlertCircle,
   AlertTriangle,
   Save,
   Shield,
-  Lock,
-  KeyRound,
-  Users,
-  CreditCard
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -30,8 +23,6 @@ export default function SettingsPage() {
   const targetOrgId = currentOrg?._id;
   const canManage = canManageOrg(currentOrg);
   const canDelete = canDeleteOrg(currentOrg);
-
-  const [activeTab, setActiveTab] = useState("general"); // "general" | "members" | "security" | "billing"
 
   // Form State
   const [name, setName] = useState("");
@@ -124,79 +115,15 @@ export default function SettingsPage() {
             <span className="text-emerald-400 font-medium">Settings</span>
           </nav>
           <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Settings
-          </h1>
+                    </h1>
           <p className="text-xs sm:text-sm text-gray-400 mt-1">
-            Manage organization settings, security preferences, and member access.
+            Manage your organization profile and member access.
           </p>
         </div>
       </div>
 
-      {/* ── SETTINGS TABS ─────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-4 border-b border-white/10 pb-1 overflow-x-auto no-scrollbar whitespace-nowrap">
-        <button
-          type="button"
-          onClick={() => setActiveTab("general")}
-          className={`pb-2.5 text-xs font-medium transition-colors relative shrink-0 ${
-            activeTab === "general"
-              ? "text-emerald-400 font-semibold"
-              : "text-gray-400 hover:text-white"
-          }`}
-        >
-          General
-          {activeTab === "general" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500 rounded-full" />
-          )}
-        </button>
+      <Link className="btn-secondary inline-flex" to={`/org/${targetOrgId}/members`}>Members &amp; Access</Link>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("members")}
-          className={`pb-2.5 text-xs font-medium transition-colors relative shrink-0 ${
-            activeTab === "members"
-              ? "text-emerald-400 font-semibold"
-              : "text-gray-400 hover:text-white"
-          }`}
-        >
-          Members & Access
-          {activeTab === "members" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500 rounded-full" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("security")}
-          className={`pb-2.5 text-xs font-medium transition-colors relative shrink-0 ${
-            activeTab === "security"
-              ? "text-emerald-400 font-semibold"
-              : "text-gray-400 hover:text-white"
-          }`}
-        >
-          Security & Compliance
-          {activeTab === "security" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500 rounded-full" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("billing")}
-          className={`pb-2.5 text-xs font-medium transition-colors relative shrink-0 ${
-            activeTab === "billing"
-              ? "text-emerald-400 font-semibold"
-              : "text-gray-400 hover:text-white"
-          }`}
-        >
-          Billing & Plans
-          {activeTab === "billing" && (
-            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500 rounded-full" />
-          )}
-        </button>
-      </div>
-
-      {/* ── GENERAL SETTINGS TAB CONTENT ─────────────────────────────────── */}
-      {activeTab === "general" && (
         <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
           {!canManage && (
             <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-300 text-xs flex items-center gap-2">
@@ -317,7 +244,6 @@ export default function SettingsPage() {
             </div>
           )}
         </form>
-      )}
 
       {/* Delete Confirmation Modal */}
       {deleteError && <p role="alert">{deleteError}</p>}

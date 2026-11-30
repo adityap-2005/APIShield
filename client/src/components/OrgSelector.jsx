@@ -1,3 +1,4 @@
+import { organizationDestination } from "../utils/workspaceNavigation";
 /**
  * OrgSelector.jsx
  * Supabase-style Organization Selector dropdown.
@@ -38,12 +39,11 @@ export default function OrgSelector() {
   }, [isOpen]);
 
   const handleSelectOrg = (org) => {
-    switchOrg(org);
     setIsOpen(false);
-    if (location.pathname.startsWith("/org/")) {
-      const newPath = location.pathname.replace(/^\/org\/[^/]+/, `/org/${org._id}`);
-      navigate(newPath);
-    }
+    if (activeOrg?._id === org._id) return;
+    switchOrg(org);
+    const destination = organizationDestination(location.pathname, org._id);
+    if (destination) navigate(destination);
   };
 
   const orgName = activeOrg?.name || (organizations.length > 0 ? organizations[0].name : "Select Organization");

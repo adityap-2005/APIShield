@@ -40,9 +40,7 @@ export default function ApiKeysPage() {
   const [detailsError, setDetailsError] = useState("");
   const [projects, setProjects] = useState([]);
   const keyRequest = useRef(0);
-  const [selectedProjectId, setSelectedProjectId] = useState(
-    searchParams.get("projectId") || activeProject?._id || ""
-  );
+  const selectedProjectId = searchParams.get("projectId") || activeProject?._id || projects[0]?._id || "";
   const [apiKeys, setApiKeys] = useState([]);
 
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -80,11 +78,6 @@ export default function ApiKeysPage() {
     if (!activeOrg?._id) return;
     loadProjects();
   }, [activeOrg]);
-
-  // Sync with activeProject
-  useEffect(() => {
-    setSelectedProjectId(searchParams.get("projectId") || activeProject?._id || "");
-  }, [activeProject, searchParams]);
 
   // Load Keys when project changes
   useEffect(() => {
@@ -135,9 +128,6 @@ export default function ApiKeysPage() {
       const res = await projectsApi.getAll(activeOrg._id);
       const list = res.data?.data || [];
       setProjects(list);
-      if (list.length > 0 && !selectedProjectId) {
-        setSelectedProjectId(list[0]._id);
-      }
     } catch {
       setError("Failed to load workspace projects.");
     } finally {

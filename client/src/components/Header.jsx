@@ -15,7 +15,7 @@ import OrgSelector from "./OrgSelector";
 import ProjectSelector from "./ProjectSelector";
 import IntegrationSelector from "./IntegrationSelector";
 import ProfileDropdown from "./ProfileDropdown";
-import { Menu, Bell } from "lucide-react";
+import { Menu } from "lucide-react";
 
 function getContextVisibility(pathname) {
   // Normalize pathname by stripping `/org/:organizationId` prefix if present
@@ -104,18 +104,7 @@ export default function Header({ onMobileMenuToggle }) {
         )}
       </div>
 
-      {/* Right Area: Notifications & Profile Dropdown */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-2">
-        <button
-          type="button"
-          className="relative p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
-          title="Notifications"
-          aria-label="Notifications"
-        >
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-        </button>
-
+      <div className="flex shrink-0 ml-2">
         <ProfileDropdown />
       </div>
     </header>

@@ -52,6 +52,27 @@ export function OrgProvider({ children }) {
     }
   };
 
+  const publishHierarchyResources = (organizationId, projectId, integrationList) => {
+    if (localStorage.getItem("apiShield_activeOrgId") !== organizationId ||
+        localStorage.getItem("apiShield_activeProjectId") !== projectId) return;
+    hierarchyRequest.current += 1;
+    setIntegrations(integrationList);
+
+    // Restore or select active integration
+    const savedIntegId = localStorage.getItem("apiShield_activeIntegrationId");
+    const savedInteg = integrationList.find((i) => i._id === savedIntegId);
+    const nextInteg = savedInteg || integrationList[0] || null;
+    setActiveIntegration(nextInteg);
+    if (nextInteg) {
+      localStorage.setItem("apiShield_activeIntegrationId", nextInteg._id);
+    } else {
+      localStorage.removeItem("apiShield_activeIntegrationId");
+    }
+
+    // Sync upstream APIs from active integration
+    syncUpstreamApis(nextInteg);
+  };
+
   const fetchHierarchyResources = async (organizationId, projectId) => {
     const request = ++hierarchyRequest.current;
     if (!organizationId || !projectId) {
@@ -63,21 +84,7 @@ export function OrgProvider({ children }) {
       const response = await integrationsApi.getAll(organizationId, projectId);
       if (request !== hierarchyRequest.current) return;
       const integrationList = response.data?.data || [];
-      setIntegrations(integrationList);
-
-      // Restore or select active integration
-      const savedIntegId = localStorage.getItem("apiShield_activeIntegrationId");
-      const savedInteg = integrationList.find((i) => i._id === savedIntegId);
-      const nextInteg = savedInteg || integrationList[0] || null;
-      setActiveIntegration(nextInteg);
-      if (nextInteg) {
-        localStorage.setItem("apiShield_activeIntegrationId", nextInteg._id);
-      } else {
-        localStorage.removeItem("apiShield_activeIntegrationId");
-      }
-
-      // Sync upstream APIs from active integration
-      syncUpstreamApis(nextInteg);
+      publishHierarchyResources(organizationId, projectId, integrationList);
     } catch {
       if (request === hierarchyRequest.current) clearHierarchyResources();
     }
@@ -303,6 +310,7 @@ export function OrgProvider({ children }) {
         activeUpstreamApi,
         switchUpstreamApi,
         fetchHierarchyResources,
+        publishHierarchyResources,
       }}
     >
       {children}

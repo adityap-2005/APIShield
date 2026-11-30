@@ -5,7 +5,8 @@
  * Used for all destructive and permission-changing operations.
  */
 
-import { useEffect } from "react";
+import { useId } from "react";
+import { useModalDialog } from "../utils/useModalDialog";
 import { AlertTriangle, Info, ShieldAlert, X } from "lucide-react";
 
 export default function ConfirmModal({
@@ -19,14 +20,9 @@ export default function ConfirmModal({
   variant = "danger", // "danger" | "warning" | "primary"
   loading = false,
 }) {
-  // Close on Escape key press
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === "Escape" && !loading) onClose();
-    };
-    if (isOpen) document.addEventListener("keydown", handleKey);
-    return () => document.removeEventListener("keydown", handleKey);
-  }, [isOpen, loading, onClose]);
+  const dialogRef = useModalDialog(isOpen);
+  const titleId = useId();
+  const descriptionId = useId();
 
   if (!isOpen) return null;
 
@@ -55,8 +51,15 @@ export default function ConfirmModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs overflow-y-auto"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className="fixed inset-0 z-50 m-0 h-full w-full max-h-none max-w-none open:flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-xs overflow-y-auto text-inherit"
+      aria-describedby={descriptionId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!loading) onClose();
+      }}
       onClick={() => !loading && onClose()}
     >
       <div
@@ -67,7 +70,7 @@ export default function ConfirmModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-[#1c2128] shrink-0">
           <div className="flex items-center gap-3">
             {iconVariants[variant]}
-            <h3 className="text-sm font-bold text-white tracking-tight">{title}</h3>
+            <h3 id={titleId} className="text-sm font-bold text-white tracking-tight">{title}</h3>
           </div>
           <button
             onClick={onClose}
@@ -81,7 +84,7 @@ export default function ConfirmModal({
 
         {/* Description Body */}
         <div className="p-5 overflow-y-auto flex-1">
-          <div className="text-xs text-gray-300 leading-relaxed whitespace-pre-line">
+          <div id={descriptionId} className="text-xs text-gray-300 leading-relaxed whitespace-pre-line">
             {description}
           </div>
         </div>
@@ -92,6 +95,7 @@ export default function ConfirmModal({
             type="button"
             onClick={onClose}
             disabled={loading}
+            data-dialog-initial-focus
             className="btn-secondary text-xs"
           >
             {cancelText}
@@ -106,6 +110,6 @@ export default function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

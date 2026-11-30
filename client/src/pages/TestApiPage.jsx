@@ -40,7 +40,7 @@ export default function TestApiPage() {
   const requestedTargetKey = JSON.stringify([orgId, projectId, requestedIntegrationId, requestedUpstreamId]);
   const target = requestedUpstreamId
     ? (resolvedTarget?.key === requestedTargetKey ? resolvedTarget.api : null)
-    : (projectId ? activeUpstreamApi : null);
+    : (projectId && projectId === activeProject?._id && activeOrg?._id === orgId ? activeUpstreamApi : null);
 
   useEffect(() => {
     if (!orgId || !projectId || !requestedIntegrationId || !requestedUpstreamId) return;

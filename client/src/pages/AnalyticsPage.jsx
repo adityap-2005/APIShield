@@ -5,25 +5,20 @@
  * Uses real backend data only.
  */
 
-import { useState, useEffect, useMemo } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
-import analyticsApi from "../api/analytics";
+import { useAnalyticsReport } from "../utils/useAnalyticsReport";
 
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorMessage from "../components/ErrorMessage";
 
 import {
   BarChart3,
-  TrendingUp,
   Clock,
-  KeyRound,
   CheckCircle2,
   AlertTriangle,
-  ChevronDown,
   Activity,
-  Layers,
-  Server
 } from "lucide-react";
 
 export default function AnalyticsPage() {
@@ -33,32 +28,10 @@ export default function AnalyticsPage() {
 
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const [analytics, setAnalytics] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
-  const loadAnalytics = async () => {
-    if (!orgId) return;
-    try {
-      setLoading(true);
-      setError("");
-      const response = await analyticsApi.getAnalytics(orgId, { from: from || undefined, to: to || undefined });
-      setAnalytics(response.data?.data || null);
-    } catch (err) {
-      setAnalytics(null);
-      setError(err.response?.data?.message || "Could not load analytics.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadAnalytics();
-  }, [orgId, from, to]);
-
-  if (loading) {
-    return <LoadingSpinner message="Loading analytics dashboard..." />;
-  }
+  const { analytics, loading, error, retry } = useAnalyticsReport(orgId, {
+    from: from || undefined,
+    to: to || undefined,
+  });
 
   const {
     overview,
@@ -107,8 +80,10 @@ export default function AnalyticsPage() {
         <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
       </div>
-      {error && <ErrorMessage message={error} onRetry={loadAnalytics} />}
+      {error && <ErrorMessage message={error} onRetry={retry} />}
 
+      {loading && <LoadingSpinner message="Loading analytics dashboard..." />}
+      {!loading && !error && (<>
       {/* ── TOP 4 KPI CARDS ────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
@@ -274,6 +249,7 @@ export default function AnalyticsPage() {
           </div>
         </div>
       </div>
+      </>)}
     </div>
   );
 }
