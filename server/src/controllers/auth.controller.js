@@ -105,7 +105,7 @@ class AuthController {
             res.cookie("googleOAuthState", state, {
                 httpOnly: true,
                 secure: process.env.NODE_ENV === "production",
-                sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+                sameSite: "lax",
                 maxAge: 10 * 60 * 1000,
                 path: "/api/v1/auth/google"
             });
@@ -148,7 +148,7 @@ class AuthController {
             res.clearCookie("googleOAuthState", {
                 httpOnly: true,
                 secure: process.env.NODE_ENV === "production",
-                sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+                sameSite: "lax",
                 path: "/api/v1/auth/google"
             });
 
