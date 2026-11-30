@@ -55,11 +55,11 @@ export default function IntegrationSelector() {
         onClick={() => setIsOpen((open) => !open)}
         className="flex w-full min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2 rounded-md text-sm font-medium text-gray-200 hover:text-white hover:bg-white/5 transition-all focus:outline-none"
         aria-label="Select integration"
-          aria-expanded={isOpen}
+        aria-expanded={isOpen}
         title={integName}
       >
         <Blocks className="w-4 h-4 text-emerald-400 shrink-0" />
-        <span className="min-w-0 truncate max-w-[110px] sm:max-w-[140px] text-white">
+        <span className="hidden min-w-0 truncate sm:inline sm:max-w-[140px] text-white">
           {integName}
         </span>
         <ChevronsUpDown className="w-3.5 h-3.5 text-gray-400 shrink-0 ml-0.5" />

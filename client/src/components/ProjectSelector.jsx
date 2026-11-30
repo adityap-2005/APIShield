@@ -11,7 +11,7 @@ import { useOrg } from "../context/OrgContext";
 import CreateProjectModal from "./CreateProjectModal";
 
 export default function ProjectSelector() {
-  const { projects, activeProject, switchProject } = useOrg();
+  const { projects, activeOrg, activeProject, activeIntegration, switchProject } = useOrg();
   const [isOpen, setIsOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const dropdownRef = useRef(null);
@@ -59,7 +59,7 @@ export default function ProjectSelector() {
         >
           {/* Isometric Box / Project icon */}
           <Box className="w-4 h-4 text-gray-300 shrink-0" />
-          <span className="min-w-0 truncate max-w-[75px] sm:max-w-[170px] text-white">
+          <span className="min-w-0 truncate sm:max-w-[170px] text-white">
             {projectName}
           </span>
           <ChevronsUpDown className="w-3.5 h-3.5 text-gray-400 shrink-0 ml-0.5" />
@@ -70,6 +70,11 @@ export default function ProjectSelector() {
             <div className="px-3 py-2 text-[10px] font-mono font-semibold text-gray-400 uppercase tracking-wider border-b border-white/5">
               Projects
             </div>
+            {activeProject && (
+              <p className="break-words border-b border-white/10 px-3 py-2 text-xs text-gray-300">
+                {[activeOrg?.name, activeProject.name, activeIntegration?.name].filter(Boolean).join(" / ")}
+              </p>
+            )}
 
             <div className="max-h-60 overflow-y-auto py-1">
               {projects.length === 0 ? (

@@ -1,22 +1,18 @@
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
-import { useAuth } from "../context/AuthContext";
 import projectsApi from "../api/projects";
 import integrationsApi from "../api/integrations";
 import apiKeysApi from "../api/apiKeys";
 import auditLogsApi from "../api/auditLogs";
 import analyticsApi from "../api/analytics";
-import upstreamApisApi from "../api/upstreamApis";
 
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorMessage from "../components/ErrorMessage";
 import EmptyState from "../components/EmptyState";
-import CreateOrgModal from "../components/CreateOrgModal";
 import {
   canManageApiKeys,
   canManageIntegrations,
-  canCreateOrg,
 } from "../utils/permissions";
 
 import {
@@ -24,17 +20,12 @@ import {
   Activity,
   ArrowRight,
   Blocks,
-  Layers,
   TrendingUp,
-  Play,
-  BarChart3,
-  Plus,
 } from "lucide-react";
 
 export default function OrgDashboardPage() {
   const { organizationId } = useParams();
-  const { activeOrg, organizations, activeProject } = useOrg();
-  const { user } = useAuth();
+  const { activeOrg, activeProject } = useOrg();
 
   const targetOrgId = organizationId || activeOrg?._id;
   const [loading, setLoading] = useState(true);
@@ -47,7 +38,6 @@ export default function OrgDashboardPage() {
   const [analyticsData, setAnalyticsData] = useState(null);
   const [recentLogs, setRecentLogs] = useState([]);
   const [upstreamApis, setUpstreamApis] = useState([]);
-  const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
 
   const loadDashboardData = async () => {
     if (!targetOrgId) return;
@@ -64,7 +54,7 @@ export default function OrgDashboardPage() {
       setProjects(projectList);
       setRecentLogs(logsRes.data?.data?.logs || []);
 
-      const initialProjectId = selectedProjectId || projectList[0]?._id || "";
+      const initialProjectId = projectList.find((project) => project._id === activeProject?._id)?._id || projectList[0]?._id || "";
       setSelectedProjectId(initialProjectId);
 
       if (initialProjectId) {
@@ -106,7 +96,7 @@ export default function OrgDashboardPage() {
 
   useEffect(() => {
     loadDashboardData();
-  }, [targetOrgId]);
+  }, [targetOrgId, activeProject?._id]);
 
   if (!targetOrgId) {
     return <EmptyState message="No organization selected." />;
@@ -122,13 +112,28 @@ export default function OrgDashboardPage() {
 
   const activeKeysCount = apiKeys.filter((k) => k.status === "ACTIVE" && (!k.expiresAt || new Date(k.expiresAt) > new Date())).length;
   const overview = analyticsData?.overview;
-  const totalRequestsFormatted = overview?.totalRequests
-    ? overview.totalRequests.toLocaleString()
-    : "0";
+  const totalRequestsFormatted = overview ? overview.totalRequests.toLocaleString() : "—";
+  const failedRequestRate = overview?.totalRequests
+    ? `${(100 * overview.failedRequests / overview.totalRequests).toFixed(1)}%`
+    : "—";
   const integrationsCount = integrations.length;
-  const userName = user?.name?.split(" ")[0] || "there";;
 
-  // Clean fallback recent activities matching screenshot #1
+  const project = projects.find((item) => item._id === selectedProjectId);
+  const projectScope = project ? `?projectId=${encodeURIComponent(project._id)}` : "";
+  const workspacePath = `/org/${targetOrgId}`;
+  let nextAction = { to: `${workspacePath}/analytics`, label: "View analytics" };
+  if (!project) {
+    nextAction = { to: `${workspacePath}/projects`, label: "Open projects" };
+  } else if (!integrationsCount && canManageIntegrations(activeOrg, project)) {
+    nextAction = { to: `${workspacePath}/integrations${projectScope}&action=create`, label: "Add integration" };
+  } else if (!upstreamApis.length && canManageIntegrations(activeOrg, project)) {
+    nextAction = { to: `${workspacePath}/upstream-apis${projectScope}`, label: "Configure upstream API" };
+  } else if (!activeKeysCount) {
+    nextAction = { to: `${workspacePath}/api-keys${projectScope}`, label: "Open project API keys" };
+  } else if (upstreamApis.length) {
+    nextAction = { to: `${workspacePath}/test-api${projectScope}`, label: "Test gateway request" };
+  }
+
   const displayActivities = recentLogs.map((log) => ({
     id: log._id,
     title: log.action || "Activity",
@@ -139,33 +144,19 @@ export default function OrgDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* ── WELCOME BANNER (Matches Screen #1) ──────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
-            <span>Welcome back, {userName}</span>
-            <span className="text-xl">👋</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-400 mt-1">
-            Here's what is happening with your projects, integrations and gateway traffic today.
+      <div className="flex flex-col gap-4 border-b border-white/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-white sm:text-3xl">{activeOrg?.name || "Organization overview"}</h1>
+          <p className="mt-1 text-sm text-gray-300">
+            {project ? <>Current project <strong className="font-medium text-white">{project.name}</strong></> : "Set up a project to route your first gateway request."}
           </p>
         </div>
-
-        {canCreateOrg(user) && (
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => setShowCreateOrgModal(true)}
-              className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create Organization</span>
-            </button>
-          </div>
-        )}
+        <Link to={nextAction.to} className="btn-primary w-fit shrink-0">
+          {nextAction.label}
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
       </div>
 
-      {/* ── TOP 4 METRIC KPI CARDS (Matches Screen #1) ─────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Total Requests */}
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-lg relative overflow-hidden">
@@ -189,7 +180,7 @@ export default function OrgDashboardPage() {
               {totalRequestsFormatted}
             </span>
           </div>
-          <p className="text-[11px] text-gray-500 mt-1 font-mono">Last 24 hours</p>
+          <p className="text-xs text-gray-300 mt-1">Last 90 days · organization</p>
         </div>
 
         {/* Metric 2: Active API Keys */}
@@ -246,31 +237,28 @@ export default function OrgDashboardPage() {
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-lg relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-              ERROR RATE
+              NON-2XX RESPONSES
             </span>
             <span className="inline-flex items-center gap-1 text-[11px] font-mono text-gray-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/10">
-              <span>No data</span>
+              <span>{overview?.totalRequests ? "Last 90 days" : "No traffic data"}</span>
             </span>
           </div>
           <div className="mt-3">
             <span className="text-2xl sm:text-3xl font-bold font-mono text-gray-500 tracking-tight">
-              —
+              {failedRequestRate}
             </span>
           </div>
           <p className="text-[11px] text-gray-500 mt-1 font-mono">
-            {overview ? "Avg latency: —" : "No traffic recorded yet"}
+            {overview?.totalRequests ? `Average response time ${overview.averageResponseTime} ms` : "Requires recorded requests"}
           </p>
         </div>
       </div>
 
-      {/* ── MAIN CONTENT TWO-COLUMN GRID (Matches Screen #1) ────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2/3 width): Recent Activity */}
-        <div className="lg:col-span-2 bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-xl space-y-4">
+      <section className="bg-[#0e131f] border border-white/10 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div>
               <h2 className="text-sm font-bold text-white tracking-tight">Recent Activity</h2>
-              <p className="text-[11px] text-gray-400">Gateway traffic and security audit stream</p>
+              <p className="text-xs text-gray-300">Recent changes recorded in the audit log</p>
             </div>
             <Link
               to={`/org/${targetOrgId}/audit-logs`}
@@ -294,8 +282,6 @@ export default function OrgDashboardPage() {
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
                       {act.type === "key" ? (
                         <KeyRound className="w-4 h-4" />
-                      ) : act.type === "env" ? (
-                        <Layers className="w-4 h-4" />
                       ) : (
                         <Activity className="w-4 h-4" />
                       )}
@@ -312,99 +298,7 @@ export default function OrgDashboardPage() {
               ))
             )}
           </div>
-        </div>
-
-        {/* Right Column (1/3 width): Quick Actions */}
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="border-b border-white/10 pb-3">
-            <h2 className="text-sm font-bold text-white tracking-tight">Quick Actions</h2>
-            <p className="text-[11px] text-gray-400">Common gateway operations</p>
-          </div>
-
-          <div className="space-y-2.5">
-            {canManageApiKeys(activeProject) && (
-              <Link
-                to={`/org/${targetOrgId}/api-keys`}
-                className="flex items-center justify-between p-3 rounded-lg bg-[#090d16] hover:bg-white/5 border border-white/5 hover:border-white/15 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 group-hover:scale-105 transition-transform">
-                    <KeyRound className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-white group-hover:text-emerald-400 transition-colors">
-                      Create Access Key
-                    </p>
-                    <p className="text-[10px] text-gray-500">Generate client token</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors" />
-              </Link>
-            )}
-
-            {canManageIntegrations(activeOrg, activeProject) && (
-              <Link
-                to={`/org/${targetOrgId}/integrations`}
-                className="flex items-center justify-between p-3 rounded-lg bg-[#090d16] hover:bg-white/5 border border-white/5 hover:border-white/15 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform">
-                    <Blocks className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-white group-hover:text-emerald-400 transition-colors">
-                      Add Integration
-                    </p>
-                    <p className="text-[10px] text-gray-500">Connect upstream provider</p>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors" />
-              </Link>
-            )}
-
-            <Link
-              to={`/org/${targetOrgId}/upstream-apis/test`}
-              className="flex items-center justify-between p-3 rounded-lg bg-[#090d16] hover:bg-white/5 border border-white/5 hover:border-white/15 transition-all group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform">
-                  <Play className="w-4 h-4 fill-current" />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-white group-hover:text-emerald-400 transition-colors">
-                    Test in Gateway
-                  </p>
-                  <p className="text-[10px] text-gray-500">Simulate API request</p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors" />
-            </Link>
-
-            <Link
-              to={`/org/${targetOrgId}/analytics`}
-              className="flex items-center justify-between p-3 rounded-lg bg-[#090d16] hover:bg-white/5 border border-white/5 hover:border-white/15 transition-all group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 group-hover:scale-105 transition-transform">
-                  <BarChart3 className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-white group-hover:text-emerald-400 transition-colors">
-                    View Analytics
-                  </p>
-                  <p className="text-[10px] text-gray-500">Traffic & latency breakdown</p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-gray-500 group-hover:text-white transition-colors" />
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      <CreateOrgModal
-        isOpen={showCreateOrgModal}
-        onClose={() => setShowCreateOrgModal(false)}
-      />
+      </section>
     </div>
   );
 }

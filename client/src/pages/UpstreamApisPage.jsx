@@ -12,6 +12,7 @@ import { useNavigate } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import integrationsApi from "../api/integrations";
 import upstreamApisApi from "../api/upstreamApis";
+import { getGatewayUrl } from "../api/gateway";
 import axiosInstance from "../api/axiosInstance";
 
 import Modal from "../components/Modal";
@@ -31,11 +32,6 @@ import {
   ExternalLink,
   Code2,
 } from "lucide-react";
-
-const gatewayBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
-
-const getGatewayEndpoint = (organizationId, projectId, upstreamApiId) =>
-  `${gatewayBaseUrl}/organizations/${organizationId}/projects/${projectId}/gateway/upstream/${upstreamApiId}`;
 
 function CopyableCodeBlock({ label, value, item, copiedItem, onCopy, language = "bash" }) {
   const copied = copiedItem === item;
@@ -73,7 +69,7 @@ function CopyableCodeBlock({ label, value, item, copiedItem, onCopy, language = 
 }
 
 function UpstreamApiDocs({ api, organizationId, projectId, copiedItem, copyError, onCopy }) {
-  const endpoint = getGatewayEndpoint(organizationId, projectId, api._id);
+  const endpoint = getGatewayUrl(organizationId, projectId, api._id);
   const curlExample = `curl -X GET "${endpoint}" \\\n  -H "x-api-key: YOUR_APISHIELD_API_KEY"`;
   const javascriptExample = `const endpoint = "${endpoint}";
 

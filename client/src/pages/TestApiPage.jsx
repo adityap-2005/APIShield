@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import upstreamApisApi from "../api/upstreamApis";
-import gatewayApi from "../api/gateway";
+import gatewayApi, { getGatewayUrl } from "../api/gateway";
 import {
   Send,
   Trash2,
@@ -56,10 +56,11 @@ export default function TestApiPage() {
 
   // Request Builder State
   const [method, setMethod] = useState("GET");
-  const base = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
   const endpointPath = orgId && projectId && target?._id
-    ? `${base}/organizations/${orgId}/projects/${projectId}/gateway/upstream/${target._id}`
+    ? getGatewayUrl(orgId, projectId, target._id)
     : "";
+  const endpointUrl = endpointPath ? new URL(endpointPath, window.location.origin).href : "";
+  const [endpointCopy, setEndpointCopy] = useState(null);
   const [activeTab, setActiveTab] = useState("query");
 
   // Query Parameters - start clean without hardcoded sample data
@@ -235,6 +236,15 @@ export default function TestApiPage() {
     }
   };
 
+  const copyEndpoint = async () => {
+    try {
+      await navigator.clipboard.writeText(endpointUrl);
+      setEndpointCopy({ url: endpointUrl, message: "Endpoint copied" });
+    } catch {
+      setEndpointCopy({ url: endpointUrl, message: "Couldn’t copy. Select the URL to copy it." });
+    }
+  };
+
   // Syntax highlighting for formatted JSON
   const renderJsonWithLineNumbers = (obj) => {
     let jsonString = "";
@@ -294,16 +304,16 @@ export default function TestApiPage() {
     <div className="space-y-6">
       {/* ── BREADCRUMBS & HIERARCHY BAR ────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 break-words text-xs text-gray-400 font-mono">
           <Link to="/" className="text-gray-400 hover:text-white transition-colors">
             APIShield
           </Link>
           <span className="text-gray-600">/</span>
-          <span className="text-gray-400 truncate max-w-[120px]">
+          <span className="max-w-full text-gray-400">
             {activeProject?.name || "Project"}
           </span>
           <span className="text-gray-600">/</span>
-          <span className="text-gray-400 truncate max-w-[140px]">
+          <span className="max-w-full text-gray-400">
             {activeIntegration?.name || "Integration"}
           </span>
           <span className="text-gray-600">/</span>
@@ -389,14 +399,17 @@ export default function TestApiPage() {
               <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
-            <div className="flex-1 relative min-w-0">
-              <input
-                type="text"
-                value={endpointPath}
-                readOnly
-                className="w-full bg-[#090d16] text-gray-200 font-mono text-xs border border-white/10 rounded-lg px-3.5 py-2.5 focus:outline-none focus:border-emerald-500 placeholder-gray-600 transition-colors"
-                placeholder="/gateway/upstream/endpoint"
-              />
+            <div className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#090d16] px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-gray-300">Gateway endpoint</span>
+                {endpointUrl && (
+                  <button type="button" className="btn-secondary gap-1.5 px-2 py-1 text-xs" onClick={copyEndpoint}>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy endpoint
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 break-all font-mono text-xs leading-relaxed text-gray-200">{endpointUrl || "Select an upstream API."}</p>
+              {endpointCopy?.url === endpointUrl && <p role="status" className="mt-1 text-xs text-gray-300">{endpointCopy.message}</p>}
             </div>
           </div>
 

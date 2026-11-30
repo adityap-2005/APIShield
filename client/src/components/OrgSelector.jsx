@@ -10,7 +10,7 @@ import { useOrg } from "../context/OrgContext";
 import { Boxes, Plus, Check, ChevronsUpDown } from "lucide-react";
 import CreateOrgModal from "./CreateOrgModal";
 
-export default function OrgSelector() {
+export default function OrgSelector({ compactOnMobile = false }) {
   const { organizations, activeOrg, switchOrg } = useOrg();
   const [isOpen, setIsOpen] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -60,11 +60,8 @@ export default function OrgSelector() {
         >
           {/* Hexagonal/Boxes icon */}
           <Boxes className="w-4 h-4 text-gray-300 shrink-0" />
-          <span className="min-w-0 truncate max-w-[85px] sm:max-w-[170px] text-white">
+          <span className={`min-w-0 truncate sm:max-w-[170px] text-white ${compactOnMobile ? "hidden sm:inline" : ""}`}>
             {orgName}
-          </span>
-          <span className="hidden sm:inline-block bg-white/10 border border-white/5 text-gray-300 font-mono text-[10px] px-1.5 py-0.5 rounded font-semibold tracking-wide uppercase leading-none">
-            FREE
           </span>
           <ChevronsUpDown className="w-3.5 h-3.5 text-gray-400 shrink-0 ml-0.5" />
         </button>

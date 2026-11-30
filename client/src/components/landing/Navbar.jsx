@@ -11,10 +11,8 @@ export default function Navbar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const navLinks = [
-    { label: "Features", href: "#features" },
-    { label: "Architecture", href: "#how-it-works" },
-    { label: "Security", href: "#security" },
-    { label: "Telemetry", href: "#telemetry" },
+    { label: "Request example", href: "#how-it-works" },
+    { label: "Project controls", href: "#features" },
   ];
 
   return (
@@ -24,18 +22,6 @@ export default function Navbar() {
       transition={{ duration: 0.5, ease: "easeOut" }}
       className="sticky top-0 z-50 border-b border-white/10 bg-[#0d1117]/95 backdrop-blur-md"
     >
-      {/* Announcement Bar */}
-      <div className="border-b border-emerald-500/20 bg-emerald-950/40 px-4 py-1.5 text-center text-xs text-emerald-300">
-        <span className="font-medium">APIShield Gateway Console is live</span>
-        <span className="mx-2 text-emerald-500">→</span>
-        <a
-          href="#features"
-          className="text-emerald-400 hover:text-emerald-200 transition-colors underline-offset-2 hover:underline font-mono text-[11px]"
-        >
-          Explore platform capabilities &rarr;
-        </a>
-      </div>
-
       {/* Main Navbar */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Logo */}
@@ -81,7 +67,7 @@ export default function Navbar() {
                 to="/register"
                 className="btn-primary py-1.5 px-3.5"
               >
-                Get Started
+                Create account
                 <ArrowRight className="w-3 h-3" />
               </Link>
             </>
@@ -96,6 +82,7 @@ export default function Navbar() {
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             className="text-gray-400 hover:text-white p-2 rounded-lg border border-white/10 bg-[#161b22] focus:outline-none"
             aria-label="Toggle navigation menu"
+            aria-expanded={isMobileMenuOpen}
           >
             {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
@@ -147,7 +134,7 @@ export default function Navbar() {
                     onClick={() => setIsMobileMenuOpen(false)}
                     className="btn-primary w-full py-2.5 text-xs text-center"
                   >
-                    Get Started Free
+                    Create account
                   </Link>
                 </>
               )}
