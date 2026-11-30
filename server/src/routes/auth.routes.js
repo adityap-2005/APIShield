@@ -33,6 +33,9 @@ router.post(
 );
 
 // Google OAuth
+router.get("/google/start", authLimit, authController.googleStart.bind(authController));
+router.post("/google/exchange", authLimit, validateOrigin, authController.googleExchange.bind(authController));
+
 router.get(
     "/google",
     authLimit,

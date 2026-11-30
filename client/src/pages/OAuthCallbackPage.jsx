@@ -35,8 +35,14 @@ export default function OAuthCallbackPage() {
       }
 
       try {
-        // 2. Call /auth/refresh with credentials to exchange HTTP-only cookie for access token
-        const refreshRes = await authApi.refreshToken();
+        // Remove the short-lived Google code from browser history before exchanging it.
+        const fragment = new URLSearchParams(window.location.hash.slice(1));
+        const code = fragment.get("code");
+        const state = fragment.get("state");
+        if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+        const refreshRes = code && state
+          ? await authApi.exchangeGoogleCode(code, state)
+          : await authApi.refreshToken();
         const accessToken =
           refreshRes.data?.accessToken ||
           refreshRes.data?.token ||

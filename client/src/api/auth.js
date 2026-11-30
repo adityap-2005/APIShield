@@ -14,6 +14,9 @@ const authApi = {
   refreshToken: () =>
     refreshSession(),
 
+  exchangeGoogleCode: (code, state) =>
+    axiosInstance.post("/auth/google/exchange", { code, state }),
+
   // POST /api/v1/auth/logout
   // Revokes refreshToken and clears HTTP-only cookie
   logout: () =>

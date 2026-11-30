@@ -2,6 +2,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/v1/auth/:path*",
+      "destination": "https://apishield-backend-kgh1.onrender.com/api/v1/auth/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -83,6 +83,8 @@ const isAuthBypassUrl = (url = "") => {
 // ── Request interceptor ──────────────────────────────────────────────────────
 axiosInstance.interceptors.request.use(
   (config) => {
+    // The browser stores and sends session cookies on the frontend origin.
+    if (config.url?.startsWith("/auth/")) config.baseURL = "/api/v1";
     const token = getStoredAccessToken();
     if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;

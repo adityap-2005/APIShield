@@ -19,6 +19,15 @@ const googleStateCookieOptions = {
     path: "/api/v1/auth/google"
 };
 
+const firstPartyRefreshCookieOptions = { ...refreshCookieOptions, sameSite: "lax" };
+const firstPartyState = /^app_[a-f0-9]{64}$/;
+
+function validGoogleState(state, storedState, pattern) {
+    return typeof state === "string" && typeof storedState === "string" &&
+        pattern.test(state) && pattern.test(storedState) &&
+        crypto.timingSafeEqual(Buffer.from(state), Buffer.from(storedState));
+}
+
 class AuthController {
     async register(req, res, next) {
         try {
@@ -124,6 +133,37 @@ class AuthController {
         }
     }
 
+    async googleStart(req, res, next) {
+        try {
+            const state = `app_${crypto.randomBytes(32).toString("hex")}`;
+            const authUrl = await authService.getGoogleAuthUrl(state);
+            res.set("Cache-Control", "no-store");
+            res.cookie("googleOAuthState", state, { ...googleStateCookieOptions, maxAge: 10 * 60 * 1000 });
+            return res.redirect(authUrl);
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async googleExchange(req, res, next) {
+        try {
+            const { code, state } = req.body ?? {};
+            res.set("Cache-Control", "no-store");
+            if (!validGoogleState(state, req.cookies.googleOAuthState, firstPartyState)) {
+                throw new ApiError(401, "Invalid OAuth state.");
+            }
+            res.clearCookie("googleOAuthState", googleStateCookieOptions);
+            if (typeof code !== "string" || !code) {
+                throw new ApiError(400, "Google authorization code missing.");
+            }
+            const { user, accessToken, refreshToken } = await authService.loginWithGoogle(code);
+            res.cookie("refreshToken", refreshToken, firstPartyRefreshCookieOptions);
+            return res.json({ success: true, accessToken, data: user });
+        } catch (error) {
+            next(error);
+        }
+    }
+
     async googleCallback(req, res, next) {
         try {
             const { code, state, error: googleError } = req.query;
@@ -135,17 +175,20 @@ class AuthController {
                 );
             }
 
+            // Google still returns to the registered backend URL. Only the browser
+            // that holds the first-party state cookie can exchange the relayed code.
+            if (typeof state === "string" && firstPartyState.test(state)) {
+                if (typeof code !== "string" || !code) {
+                    throw new ApiError(400, "Google authorization code missing.");
+                }
+                const target = new URL("/oauth/callback", process.env.FRONTEND_URL);
+                target.hash = new URLSearchParams({ code, state }).toString();
+                res.set("Cache-Control", "no-store");
+                return res.redirect(target.toString());
+            }
+
             // Validate OAuth state
-            if (
-                typeof state !== "string" ||
-                typeof storedState !== "string" ||
-                !/^[a-f0-9]{64}$/.test(state) ||
-                !/^[a-f0-9]{64}$/.test(storedState) ||
-                !crypto.timingSafeEqual(
-                    Buffer.from(state),
-                    Buffer.from(storedState)
-                )
-            ) {
+            if (!validGoogleState(state, storedState, /^[a-f0-9]{64}$/)) {
                 throw new ApiError(401, "Invalid OAuth state.");
             }
 

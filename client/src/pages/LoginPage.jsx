@@ -58,9 +58,7 @@ export default function LoginPage() {
 
   const handleGoogleLogin = () => {
     setGoogleLoading(true);
-    const apiBase = import.meta.env.VITE_API_BASE_URL || "/api/v1";
-    // Redirect browser to {VITE_API_BASE_URL}/auth/google
-    window.location.href = `${apiBase}/auth/google`;
+    window.location.assign("/api/v1/auth/google/start");
   };
 
   return (
