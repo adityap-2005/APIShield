@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import mongoose from "mongoose";
+
+const origin = "http://localhost:5173";
+process.env.FRONTEND_URL = origin;
+process.env.NODE_ENV = "test";
+process.env.GOOGLE_CLIENT_ID = "local-oauth-test";
+process.env.GOOGLE_CALLBACK_URL = "http://localhost:5000/api/v1/auth/google/callback";
+process.env.JWT_SECRET = "local-integration-verification-only";
+process.env.RESEND_API_KEY = "local-unused-verification-placeholder";
+
+const portProbe = createServer();
+await new Promise((resolve) => portProbe.listen(0, "127.0.0.1", resolve));
+const { port } = portProbe.address();
+await new Promise((resolve) => portProbe.close(resolve));
+
+const tempRoot = resolve(tmpdir());
+const directory = resolve(await mkdtemp(join(tempRoot, "apishield-verify-")));
+process.env.DOTENV_CONFIG_PATH = join(directory, "unused.env");
+const mongod = spawn("mongod", [
+    "--bind_ip", "127.0.0.1", "--port", String(port),
+    "--dbpath", directory, "--replSet", "local_verify",
+    "--logpath", join(directory, "mongod.log")
+], { stdio: "ignore", windowsHide: true });
+const stopped = new Promise((resolve) => mongod.once("close", resolve));
+let processError;
+mongod.on("error", (error) => { processError = error; });
+
+let server;
+try {
+    const url = `mongodb://127.0.0.1:${port}/apishield_verify?directConnection=true`;
+    await mongoose.connect(url, { serverSelectionTimeoutMS: 10000 });
+    await mongoose.connection.db.admin().command({
+        replSetInitiate: { _id: "local_verify", members: [{ _id: 0, host: `127.0.0.1:${port}` }] }
+    });
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+        if ((await mongoose.connection.db.admin().command({ hello: 1 })).isWritablePrimary) break;
+        await delay(250);
+    }
+
+    const { default: app } = await import("../src/app.js");
+    const { default: User } = await import("../src/models/user.model.js");
+    const { default: Organization } = await import("../src/models/organization.model.js");
+    const { default: Project } = await import("../src/models/project.model.js");
+    const { default: Membership } = await import("../src/models/membership.model.js");
+    const { default: ProjectMembership } = await import("../src/models/projectMembership.model.js");
+    const { default: Integration } = await import("../src/models/integration.model.js");
+    const { default: ApiUsage } = await import("../src/models/apiUsage.model.js");
+    const user = await User.create({ name: "Local verifier", email: "verify@example.test", password: "Local test password!" });
+    const org = await Organization.create({ name: "Verify", slug: "verify", createdBy: user._id });
+    const membership = await Membership.create({ userId: user._id, organizationId: org._id, role: "OWNER", status: "ACTIVE" });
+    const project = await Project.create({ organizationId: org._id, name: "Verify", slug: "verify", createdBy: user._id, updatedBy: user._id });
+    await ProjectMembership.create({ organizationId: org._id, projectId: project._id, membershipId: membership._id, addedBy: user._id, role: "PROJECT_ADMIN" });
+    const integration = await Integration.create({ organizationId: org._id, projectId: project._id, name: "Verify", createdBy: user._id });
+    const scope = `/organizations/${org._id}/projects/${project._id}`;
+
+    server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api/v1`;
+    const cookie = (response) => response.headers.getSetCookie()[0]?.split(";")[0];
+    const send = (path, { method = "GET", body, token, session, apiKey, requestOrigin = origin } = {}) =>
+        fetch(base + path, {
+            method,
+            redirect: "manual",
+            headers: {
+                Origin: requestOrigin,
+                ...(body && { "Content-Type": "application/json" }),
+                ...(token && { Authorization: `Bearer ${token}` }),
+                ...(session && { Cookie: session }),
+                ...(apiKey && { "x-api-key": apiKey })
+            },
+            body: body ? JSON.stringify(body) : undefined
+        });
+
+    const oauthStart = await send("/auth/google");
+    assert.equal(oauthStart.status, 302);
+    assert.match(oauthStart.headers.getSetCookie()[0], /SameSite=Lax/i);
+    const oauthState = new URL(oauthStart.headers.get("location")).searchParams.get("state");
+    const oauthCallback = `/auth/google/callback?state=${encodeURIComponent(oauthState)}`;
+    assert.equal((await send(oauthCallback)).status, 401);
+    const validatedCallback = await send(oauthCallback, { session: cookie(oauthStart) });
+    assert.equal(validatedCallback.status, 400);
+    assert.equal((await validatedCallback.json()).message, "Google authorization code missing.");
+
+    const credentials = { email: user.email, password: "Local test password!" };
+    const denied = await send("/auth/login", { method: "POST", body: credentials, requestOrigin: "https://untrusted.example.test" });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get("access-control-allow-origin"), null);
+    const login = await send("/auth/login", { method: "POST", body: credentials });
+    assert.equal(login.status, 200, login.ok ? undefined : await login.clone().text());
+    assert.equal(login.headers.get("access-control-allow-origin"), origin);
+    assert.match(login.headers.getSetCookie()[0], /HttpOnly/i);
+    const initialToken = (await login.json()).accessToken;
+    const firstCookie = cookie(login);
+    const refreshed = await send("/auth/refresh", { method: "POST", session: firstCookie });
+    assert.equal(refreshed.status, 200, refreshed.ok ? undefined : await refreshed.clone().text());
+    const token = (await refreshed.json()).accessToken;
+    assert.equal((await send("/auth/refresh", { method: "POST", session: firstCookie })).status, 409);
+    assert.equal((await send("/auth/me", { token })).status, 200);
+
+    const environment = await send(`${scope}/integrations/${integration._id}/environments`, {
+        method: "POST", token, body: { name: "TEST" }
+    });
+    assert.equal(environment.status, 201, environment.ok ? undefined : await environment.clone().text());
+    const environmentId = (await environment.json()).data._id;
+    const createdUpstream = await send(`${scope}/integrations/${integration._id}/upstream-apis`, {
+        method: "POST", token,
+        body: { name: "Local upstream", baseUrl: "https://example.test", path: "/", environmentId }
+    });
+    assert.equal(createdUpstream.status, 201, createdUpstream.ok ? undefined : await createdUpstream.clone().text());
+    const upstreamId = (await createdUpstream.json()).data._id;
+    const createdKey = await send(`${scope}/api-keys`, { method: "POST", token, body: { name: "Verify key", environmentId } });
+    assert.equal(createdKey.status, 201, createdKey.ok ? undefined : await createdKey.clone().text());
+    const { apiKey, apiKeyDetails } = (await createdKey.json()).data;
+    await ApiUsage.create({
+        organizationId: org._id, projectId: project._id, upstreamApiId: upstreamId,
+        environmentId, apiKeyId: apiKeyDetails._id, method: "GET", endpoint: "upstream",
+        statusCode: 201, responseTime: 42
+    });
+    const analytics = await send(`/organizations/${org._id}/analytics?method=GET&outcome=SUCCESS`, { token });
+    assert.equal(analytics.status, 200, analytics.ok ? undefined : await analytics.clone().text());
+    const { data } = await analytics.json();
+    assert.equal(data.topEndpoints[0].p95Latency, 42);
+    assert.equal(data.requestsByEnvironment[0].environment, "TEST");
+    assert.equal((await send(`${scope}/integrations/${integration._id}/environments/${environmentId}`, {
+        method: "PATCH", token, body: { status: "DISABLED" }
+    })).status, 200);
+    assert.equal((await send(`${scope}/gateway/upstream/${upstreamId}`, { apiKey })).status, 403);
+    assert.equal((await send(scope, { method: "DELETE", token })).status, 200);
+    assert.equal(await ApiUsage.countDocuments({ projectId: project._id }), 0);
+    assert.equal(await Integration.countDocuments({ projectId: project._id }), 0);
+    assert.equal((await send(`${scope}/gateway/upstream/${upstreamId}`, { apiKey })).status, 401);
+
+    assert.equal((await send("/auth/logout", { method: "POST", session: cookie(refreshed) })).status, 200);
+    assert.equal((await send("/auth/me", { token })).status, 401);
+    assert.equal((await send("/auth/me", { token: initialToken })).status, 401);
+    const second = await send("/auth/login", { method: "POST", body: credentials });
+    const third = await send("/auth/login", { method: "POST", body: credentials });
+    assert.equal(second.status, 200);
+    assert.equal(third.status, 200);
+    const secondToken = (await second.json()).accessToken;
+    const thirdToken = (await third.json()).accessToken;
+    assert.equal((await send(`/organizations/${org._id}`, { method: "DELETE", token: secondToken })).status, 200);
+    assert.equal(await Organization.exists({ _id: org._id }), null);
+    assert.equal((await send("/auth/logout-all", { method: "POST", token: secondToken })).status, 200);
+    assert.equal((await send("/auth/me", { token: thirdToken })).status, 401);
+    assert.equal((await send("/auth/refresh", { method: "POST", session: cookie(third) })).status, 401);
+    console.log("Local integration verified: CORS, cookies, rotation, revocation, environment scope, analytics, and project cascade.");
+} catch (error) {
+    throw processError || error;
+} finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await mongoose.disconnect();
+    mongod.kill();
+    await stopped;
+    if (dirname(directory) === tempRoot && basename(directory).startsWith("apishield-verify-")) {
+        await rm(directory, { recursive: true, force: true });
+    }
+}

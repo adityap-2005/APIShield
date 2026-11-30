@@ -120,7 +120,7 @@ export default function OrgDashboardPage() {
     return <ErrorMessage message={error} onRetry={loadDashboardData} />;
   }
 
-  const activeKeysCount = apiKeys.filter((k) => k.status === "ACTIVE").length;
+  const activeKeysCount = apiKeys.filter((k) => k.status === "ACTIVE" && (!k.expiresAt || new Date(k.expiresAt) > new Date())).length;
   const overview = analyticsData?.overview;
   const totalRequestsFormatted = overview?.totalRequests
     ? overview.totalRequests.toLocaleString()
@@ -176,7 +176,7 @@ export default function OrgDashboardPage() {
             {overview?.totalRequests ? (
               <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
                 <TrendingUp className="w-3 h-3" />
-                <span>+12.5%</span>
+                <span>Recorded requests</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[11px] font-mono text-gray-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/10">

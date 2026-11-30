@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -25,11 +26,14 @@ import {
 } from "lucide-react";
 
 export default function MembersPage() {
-  const { activeOrg } = useOrg();
+  const { activeOrg, organizations, fetchOrganizations } = useOrg();
+  const navigate = useNavigate();
   const { organizationId } = useParams();
   const { user: currentUser } = useAuth();
 
   const targetOrgId = organizationId || activeOrg?._id;
+
+  const org = organizations.find((item) => item._id === targetOrgId);
 
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,9 +69,9 @@ export default function MembersPage() {
       setError("");
       const response = await membersApi.getAll(targetOrgId);
       setMembers(response.data?.data || []);
-    } catch {
-      // Fallback sample data matching Screen #10
+    } catch (err) {
       setMembers([]);
+      setError(err.response?.data?.message || "Failed to load members.");
     } finally {
       setLoading(false);
     }
@@ -88,7 +92,7 @@ export default function MembersPage() {
       setSubmitting(true);
       setModalError("");
       await invitationsApi.invite(targetOrgId, inviteEmail.trim(), inviteRole);
-      setSuccessMessage(`Invitation sent to ${inviteEmail}!`);
+      setSuccessMessage(`Invitation created for ${inviteEmail}.`);
       setInviteEmail("");
       setInviteRole("DEVELOPER");
       setShowInviteModal(false);
@@ -116,13 +120,31 @@ export default function MembersPage() {
     });
   };
 
+  const openRoleConfirm = (member) => {
+    const newRole = member.role === "ADMIN" ? "DEVELOPER" : "ADMIN";
+    setConfirmState({
+      isOpen: true, actionType: "role", membershipId: member.membershipId, newRole,
+      title: "Change member role", description: `Change ${member.user?.name || "this member"} to ${newRole}?`,
+      confirmText: "Change role", variant: "warning", loading: false,
+    });
+  };
+
   const handleConfirmAction = async () => {
-    const { actionType, membershipId } = confirmState;
+    const { actionType, membershipId, newRole } = confirmState;
     try {
       setConfirmState((prev) => ({ ...prev, loading: true }));
       if (actionType === "remove") {
         await membersApi.remove(targetOrgId, membershipId);
-        setMembers((prev) => prev.filter((m) => m._id !== membershipId));
+        setMembers((prev) => prev.filter((m) => m.membershipId !== membershipId));
+      }
+      if (actionType === "role") {
+        await membersApi.updateRole(targetOrgId, membershipId, newRole);
+        await loadMembers();
+      }
+      if (actionType === "leave") {
+        await membersApi.leave(targetOrgId);
+        await fetchOrganizations();
+        navigate("/dashboard");
       }
       setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
     } catch (err) {
@@ -134,8 +156,8 @@ export default function MembersPage() {
   const filteredMembers = members.filter((m) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
-    const nameMatch = (m.userId?.name || "").toLowerCase().includes(q);
-    const emailMatch = (m.userId?.email || "").toLowerCase().includes(q);
+    const nameMatch = (m.user?.name || "").toLowerCase().includes(q);
+    const emailMatch = (m.user?.email || "").toLowerCase().includes(q);
     return nameMatch || emailMatch;
   });
 
@@ -159,7 +181,7 @@ export default function MembersPage() {
           </p>
         </div>
 
-        {canInviteMembers(activeOrg) && (
+        {canInviteMembers(org) && (
           <div className="flex items-center gap-3 self-start sm:self-auto">
             <button
               type="button"
@@ -173,6 +195,12 @@ export default function MembersPage() {
         )}
       </div>
 
+      {org && org.role !== "OWNER" && (
+        <button className="btn-secondary" onClick={() => setConfirmState({
+          isOpen: true, actionType: "leave", title: "Leave organization",
+          description: `Leave ${org.name}?`, confirmText: "Leave", loading: false,
+        })}>Leave organization</button>
+      )}
       {/* Success Notification */}
       {successMessage && (
         <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-2">
@@ -180,6 +208,9 @@ export default function MembersPage() {
           <span>{successMessage}</span>
         </div>
       )}
+
+      {loading && <LoadingSpinner message="Loading members..." />}
+      {error && <ErrorMessage message={error} onRetry={loadMembers} />}
 
       {/* Search Filter Bar */}
       <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md max-w-md">
@@ -211,8 +242,8 @@ export default function MembersPage() {
           {/* Mobile Card View (< 640px) */}
           <div className="sm:hidden divide-y divide-white/5">
             {filteredMembers.map((member) => {
-              const uName = member.userId?.name || "Member";
-              const uEmail = member.userId?.email || "";
+              const uName = member.user?.name || "Member";
+              const uEmail = member.user?.email || "";
               const initials = uName
                 .split(" ")
                 .filter(Boolean)
@@ -225,7 +256,7 @@ export default function MembersPage() {
               const isAdmin = member.role === "ADMIN";
 
               return (
-                <div key={member._id} className="p-4 space-y-3">
+                <div key={member.membershipId} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-full bg-slate-800 border border-white/10 text-emerald-400 flex items-center justify-center text-xs font-mono font-bold shrink-0">
@@ -250,11 +281,15 @@ export default function MembersPage() {
                   </div>
 
                   <div className="flex items-center justify-between text-xs font-mono text-gray-400 pt-1 border-t border-white/5">
-                    <span>Joined: {new Date(member.createdAt).toLocaleDateString()}</span>
-                    {canManageOrgMember(activeOrg, member.role, member.userId?._id, currentUser?._id) && (
+                    <span>Joined: {new Date(member.joinedAt).toLocaleDateString()}</span>
+                    {member.role !== "OWNER" && canManageOrgMember(org, member.role, member.user?._id, currentUser?._id) && (
+                      <button type="button" className="btn-secondary" onClick={() => openRoleConfirm(member)}>Change role</button>
+
+                    )}
+                    {canManageOrgMember(org, member.role, member.user?._id, currentUser?._id) && (
                       <button
                         type="button"
-                        onClick={() => openRemoveConfirm(member._id, uName)}
+                        onClick={() => openRemoveConfirm(member.membershipId, uName)}
                         className="p-1.5 hover:bg-rose-500/10 rounded text-gray-400 hover:text-rose-400 transition-colors"
                         title="Remove Member"
                         aria-label={`Remove ${uName}`}
@@ -282,8 +317,8 @@ export default function MembersPage() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {filteredMembers.map((member) => {
-                  const uName = member.userId?.name || "Member";
-                  const uEmail = member.userId?.email || "";
+                  const uName = member.user?.name || "Member";
+                  const uEmail = member.user?.email || "";
                   const initials = uName
                     .split(" ")
                     .filter(Boolean)
@@ -296,7 +331,7 @@ export default function MembersPage() {
                   const isAdmin = member.role === "ADMIN";
 
                   return (
-                    <tr key={member._id} className="hover:bg-white/5 transition-colors">
+                    <tr key={member.membershipId} className="hover:bg-white/5 transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-slate-800 border border-white/10 text-emerald-400 flex items-center justify-center text-xs font-mono font-bold shrink-0">
@@ -304,7 +339,7 @@ export default function MembersPage() {
                           </div>
                           <div>
                             <p className="font-semibold text-white">{uName}</p>
-                            <p className="text-[10px] text-gray-500 font-mono">ID: {member._id.slice(-6)}</p>
+                            <p className="text-[10px] text-gray-500 font-mono">ID: {member.membershipId.slice(-6)}</p>
                           </div>
                         </div>
                       </td>
@@ -328,14 +363,18 @@ export default function MembersPage() {
                       </td>
 
                       <td className="py-3.5 px-4 font-mono text-gray-400 text-xs">
-                        {new Date(member.createdAt).toLocaleDateString()}
+                        {new Date(member.joinedAt).toLocaleDateString()}
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
-                        {canManageOrgMember(activeOrg, member.role, member.userId?._id, currentUser?._id) && (
+                        {member.role !== "OWNER" && canManageOrgMember(org, member.role, member.user?._id, currentUser?._id) && (
+                          <button type="button" className="btn-secondary" onClick={() => openRoleConfirm(member)}>Change role</button>
+
+                        )}
+                        {canManageOrgMember(org, member.role, member.user?._id, currentUser?._id) && (
                           <button
                             type="button"
-                            onClick={() => openRemoveConfirm(member._id, uName)}
+                            onClick={() => openRemoveConfirm(member.membershipId, uName)}
                             className="p-1.5 hover:bg-rose-500/10 rounded text-gray-400 hover:text-rose-400 transition-colors"
                             title="Remove Member"
                           >
@@ -395,7 +434,6 @@ export default function MembersPage() {
                 >
                   <option value="DEVELOPER">Developer (Manage APIs & Keys)</option>
                   <option value="ADMIN">Admin (Full project configuration)</option>
-                  <option value="VIEWER">Viewer (Read-only access)</option>
                 </select>
               </div>
 

@@ -1,3 +1,4 @@
+import Environment from "../models/environment.model.js";
 import UpstreamApi from "../models/upstreamApi.model.js";
 import Integration from "../models/integration.model.js";
 import ApiError from "../utils/ApiError.js";
@@ -37,11 +38,12 @@ class UpstreamApiService {
         environmentId = null
     ) {
 
+        environmentId ||= data.environmentId || null;
         const {
             name,
             baseUrl,
             path,
-            authentication,
+            authentication = { type: "NONE" },
             upstreamCredential
         } = data;
 
@@ -92,6 +94,16 @@ class UpstreamApiService {
                 404,
                 "Integration not found."
             );
+        }
+
+        if (environmentId && !await Environment.exists({
+            _id: environmentId, organizationId, projectId, integrationId, status: "ACTIVE"
+        })) {
+            throw new ApiError(400, "Select an active environment in this integration.");
+        }
+
+        if (!authentication || !["NONE", "API_KEY_QUERY", "API_KEY_HEADER", "BEARER_TOKEN"].includes(authentication.type)) {
+            throw new ApiError(400, "Invalid upstream authentication type.");
         }
 
         if (authentication.type !== "NONE" && !upstreamCredential) {
@@ -166,7 +178,8 @@ class UpstreamApiService {
         userId,
         organizationId,
         projectId,
-        integrationId
+        integrationId,
+        environmentId = null
     ) {
 
         await _getOrganizationById(
@@ -207,7 +220,8 @@ class UpstreamApiService {
             await UpstreamApi.find({
                 integrationId,
                 organizationId,
-                projectId
+                projectId,
+                ...(environmentId ? { environmentId } : {})
             })
                 .select(
                     "_id integrationId name baseUrl path status lastUsed createdAt updatedAt"
@@ -224,7 +238,8 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        upstreamApiId
+        upstreamApiId,
+        environmentId = null
     ) {
 
         await _getOrganizationById(
@@ -266,7 +281,8 @@ class UpstreamApiService {
                 _id: upstreamApiId,
                 integrationId,
                 organizationId,
-                projectId
+                projectId,
+                ...(environmentId ? { environmentId } : {})
             })
                 .select(
                     "_id integrationId name baseUrl path authentication status lastUsed createdAt updatedAt"
@@ -288,7 +304,8 @@ class UpstreamApiService {
         projectId,
         integrationId,
         upstreamApiId,
-        data
+        data,
+        environmentId = null
     ) {
 
         await _getOrganizationById(
@@ -331,7 +348,8 @@ class UpstreamApiService {
                 _id: upstreamApiId,
                 integrationId,
                 organizationId,
-                projectId
+                projectId,
+                ...(environmentId ? { environmentId } : {})
             });
 
         if (!upstreamApi) {
@@ -407,7 +425,8 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        upstreamApiId
+        upstreamApiId,
+        environmentId = null
     ) {
         await _getOrganizationById(organizationId);
 
@@ -451,7 +470,8 @@ class UpstreamApiService {
             _id: upstreamApiId,
             organizationId,
             projectId,
-            integrationId
+            integrationId,
+                ...(environmentId ? { environmentId } : {})
         });
 
         if (!upstreamApi) {
@@ -462,7 +482,8 @@ class UpstreamApiService {
             _id: upstreamApi._id,
             organizationId,
             projectId,
-            integrationId
+            integrationId,
+                ...(environmentId ? { environmentId } : {})
         });
 
         return {

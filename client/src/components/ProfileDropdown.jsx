@@ -75,14 +75,26 @@ export default function ProfileDropdown() {
     displayRole = "No Workspace";
   }
 
-  const handleLogout = () => {
-    setIsOpen(false);
-    logout();
-    navigate("/login");
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLogoutError("");
+    setLoggingOut(true);
+    try {
+      await logout();
+      setIsOpen(false);
+      navigate("/login");
+    } catch (err) {
+      setLogoutError(err.response?.data?.message || "Could not sign out. Please try again.");
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
     <div className="relative" ref={dropdownRef}>
+      {logoutError && <p role="alert">{logoutError}</p>}
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
@@ -182,6 +194,7 @@ export default function ProfileDropdown() {
           {/* Logout */}
           <div className="py-1 border-t border-white/5">
             <button
+              disabled={loggingOut}
               onClick={handleLogout}
               className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-red-400 hover:bg-red-950/40 hover:text-red-300 transition-colors"
             >

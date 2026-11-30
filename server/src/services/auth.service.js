@@ -15,15 +15,40 @@ import googleOAuthClient from "../config/googleOAuth.js";
 
 import { ACCOUNT_STATUS } from "../constants/accountStatus.js";
 
-class AuthService {
+import { serializeUser } from "../serializers/user.serializer.js";
 
+class AuthService {
     async register(userData) {
-        if (!userData.password) {
+        const { name, email, password } = userData;
+
+        if (typeof name !== "string" || !name.trim()) {
+            throw new ApiError(400, "Valid name is required.");
+        }
+
+        if (typeof email !== "string" || !email.trim()) {
+            throw new ApiError(400, "Valid email is required.");
+        }
+
+        if (typeof password !== "string" || !password) {
             throw new ApiError(400, "Password is required.");
         }
 
+        if (password.length < 8) {
+            throw new ApiError(
+                400,
+                "Password must be at least 8 characters."
+            );
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            throw new ApiError(
+                400,
+                "Password cannot exceed 72 bytes."
+            );
+        }
+
         const normalizedEmail =
-            userData.email.trim().toLowerCase();
+            email.trim().toLowerCase();
 
         const existingUser = await User.findOne({
             email: normalizedEmail
@@ -43,8 +68,9 @@ class AuthService {
         } = generateEmailVerificationToken();
 
         const user = await User.create({
-            ...userData,
+            name,
             email: normalizedEmail,
+            password,
             isVerified: false,
             verificationTokenHash: tokenHash,
             verificationTokenExpiry: tokenExpiry
@@ -55,18 +81,37 @@ class AuthService {
             rawToken
         );
 
-        const userObject = user.toObject();
-
-        delete userObject.password;
-        delete userObject.verificationTokenHash;
-        delete userObject.verificationTokenExpiry;
-
-        return userObject;
+        return serializeUser(user);
     }
 
     async login(loginData) {
-        const normalizedEmail = loginData.email.trim().toLowerCase();
-        const { password } = loginData;
+        if (
+            !loginData ||
+            typeof loginData !== "object" ||
+            Array.isArray(loginData)
+        ) {
+            throw new ApiError(400, "Invalid login data.");
+        }
+
+        const { email, password } = loginData;
+
+        if (typeof email !== "string" || !email.trim()) {
+            throw new ApiError(400, "Valid email is required.");
+        }
+
+        if (typeof password !== "string" || !password) {
+            throw new ApiError(400, "Password is required.");
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+            throw new ApiError(400, "Invalid email address.");
+        }
+
+        if (Buffer.byteLength(password, "utf8") > 72) {
+            throw new ApiError(400, "Password cannot exceed 72 bytes.");
+        }
 
         const user = await User.findOne({
             email: normalizedEmail
@@ -96,27 +141,20 @@ class AuthService {
         const { accessToken, refreshToken } =
             await this.createSession(user._id);
 
-        const userObject = user.toObject();
-
-        delete userObject.password;
-        delete userObject.verificationTokenHash;
-        delete userObject.verificationTokenExpiry;
-
         return {
-            user: userObject,
+            user: serializeUser(user),
             accessToken,
             refreshToken
         };
     }
 
     async createSession(userId) {
-        const accessToken = generateAccessToken(userId);
-
         const refreshToken = generateRefreshToken();
 
         const tokenHash = hashRefreshToken(refreshToken);
 
         const familyId = crypto.randomUUID();
+        const accessToken = generateAccessToken(userId, familyId);
 
         const refreshTokenExpiry = new Date(
             Date.now() + 7 * 24 * 60 * 60 * 1000
@@ -147,6 +185,9 @@ class AuthService {
         }
 
         if (session.revokedAt) {
+            if (session.replacedBy && Date.now() - session.revokedAt.getTime() < 5000) {
+                throw new ApiError(409, "Session refresh already completed. Retry with the current cookie.");
+            }
             await Session.updateMany(
                 {
                     familyId: session.familyId,
@@ -176,7 +217,7 @@ class AuthService {
         const newRefreshToken = generateRefreshToken();
         const newTokenHash = hashRefreshToken(newRefreshToken);
 
-        const newAccessToken = generateAccessToken(user._id);
+        const newAccessToken = generateAccessToken(user._id, session.familyId);
 
         const newSessionId = new mongoose.Types.ObjectId();
 
@@ -205,8 +246,8 @@ class AuthService {
 
                 if (result.modifiedCount !== 1) {
                     throw new ApiError(
-                        401,
-                        "Refresh token has already been used."
+                        409,
+                        "Session refresh already completed. Retry with the current cookie."
                     );
                 }
 
@@ -238,28 +279,25 @@ class AuthService {
 
         const tokenHash = hashRefreshToken(refreshToken);
 
-        const session = await Session.findOne({
-            tokenHash,
-            revokedAt: null
+        await mongoose.connection.transaction(async (dbSession) => {
+            const session = await Session.findOne({ tokenHash }).session(dbSession);
+            if (session) {
+                await Session.updateMany(
+                    { user: session.user, familyId: session.familyId, revokedAt: null },
+                    { $set: { revokedAt: new Date() } },
+                    { session: dbSession }
+                );
+            }
         });
-
-        if (session) {
-            session.revokedAt = new Date();
-            await session.save();
-        }
     }
 
     async logoutAll(userId) {
-        await Session.updateMany(
-            {
-                user: userId,
-                revokedAt: null
-            },
-            {
-                $set: {
-                    revokedAt: new Date()
-                }
-            }
+        await mongoose.connection.transaction((dbSession) =>
+            Session.updateMany(
+                { user: userId, revokedAt: null },
+                { $set: { revokedAt: new Date() } },
+                { session: dbSession }
+            )
         );
     }
 
@@ -352,12 +390,8 @@ class AuthService {
 
         const userObject = user.toObject();
 
-        delete userObject.password;
-        delete userObject.verificationTokenHash;
-        delete userObject.verificationTokenExpiry;
-
         return {
-            user: userObject,
+            user: serializeUser(user),
             accessToken,
             refreshToken
         };
@@ -418,13 +452,7 @@ class AuthService {
 
         await user.save();
 
-        const userObject = user.toObject();
-
-        delete userObject.password;
-        delete userObject.verificationTokenHash;
-        delete userObject.verificationTokenExpiry;
-
-        return userObject;
+        return serializeUser(user);
     }
 }
 

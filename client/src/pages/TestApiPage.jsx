@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useSearchParams, Link } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import apiKeysApi from "../api/apiKeys";
+import upstreamApisApi from "../api/upstreamApis";
 import gatewayApi from "../api/gateway";
 import {
   Send,
@@ -30,20 +31,40 @@ export default function TestApiPage() {
   const params = useParams();
   const orgId = params.organizationId || activeOrg?._id;
 
+  const [searchParams] = useSearchParams();
+  const requestedProjectId = searchParams.get("projectId");
+  const requestedIntegrationId = searchParams.get("integrationId");
+  const requestedUpstreamId = searchParams.get("upstreamApiId");
+  const [resolvedTarget, setResolvedTarget] = useState(null);
+  const projectId = requestedProjectId || (activeOrg?._id === orgId ? activeProject?._id : null);
+  const requestedTargetKey = JSON.stringify([orgId, projectId, requestedIntegrationId, requestedUpstreamId]);
+  const target = requestedUpstreamId
+    ? (resolvedTarget?.key === requestedTargetKey ? resolvedTarget.api : null)
+    : (projectId ? activeUpstreamApi : null);
+
+  useEffect(() => {
+    if (!orgId || !projectId || !requestedIntegrationId || !requestedUpstreamId) return;
+    let current = true;
+    upstreamApisApi.getById(orgId, projectId, requestedIntegrationId, requestedUpstreamId)
+      .then(({ data }) => {
+        if (current) setResolvedTarget({ key: requestedTargetKey, api: data.data });
+      })
+      .catch(() => {
+        if (current) setResolvedTarget({ key: requestedTargetKey, api: null });
+      });
+    return () => { current = false; };
+  }, [orgId, projectId, requestedIntegrationId, requestedUpstreamId, requestedTargetKey]);
+
   // Request Builder State
   const [method, setMethod] = useState("GET");
-  const [endpointPath, setEndpointPath] = useState(
-    activeUpstreamApi?.path
-      ? `/gateway/upstream${activeUpstreamApi.path.startsWith("/") ? activeUpstreamApi.path : `/${activeUpstreamApi.path}`}`
-      : ""
-  );
-  const [activeTab, setActiveTab] = useState("query"); // "query" | "body" | "headers"
+  const base = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+  const endpointPath = orgId && projectId && target?._id
+    ? `${base}/organizations/${orgId}/projects/${projectId}/gateway/upstream/${target._id}`
+    : "";
+  const [activeTab, setActiveTab] = useState("query");
 
   // Query Parameters - start clean without hardcoded sample data
   const [queryParams, setQueryParams] = useState([]);
-
-  // Headers - start clean without fake headers
-  const [requestHeaders, setRequestHeaders] = useState([]);
 
   // Request Body - start clean
   const [requestBody, setRequestBody] = useState("");
@@ -63,33 +84,21 @@ export default function TestApiPage() {
   const [apiDropdownOpen, setApiDropdownOpen] = useState(false);
   const [keyDropdownOpen, setKeyDropdownOpen] = useState(false);
 
-  // Sync endpointPath when activeUpstreamApi changes
-  useEffect(() => {
-    if (activeUpstreamApi?.path) {
-      const cleanPath = activeUpstreamApi.path.startsWith("/")
-        ? activeUpstreamApi.path
-        : `/${activeUpstreamApi.path}`;
-      setEndpointPath(`/gateway/upstream${cleanPath}`);
-    } else if (activeUpstreamApi?.name) {
-      const slug = activeUpstreamApi.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      setEndpointPath(`/gateway/upstream/${slug}`);
-    }
-  }, [activeUpstreamApi]);
-
   // Load project API keys for key switcher
   useEffect(() => {
-    if (!orgId || !activeProject?._id) return;
+    setAvailableKeys([]);
+    setSelectedKeyId("");
+    setCustomApiKey("");
+    if (!orgId || !projectId) return;
     let isMounted = true;
 
     async function loadKeys() {
       try {
-        const res = await apiKeysApi.getAll(orgId, activeProject._id);
+        const res = await apiKeysApi.getAll(orgId, projectId);
         if (isMounted) {
           const keys = res.data?.data || [];
           setAvailableKeys(keys);
-          if (keys.length > 0 && !selectedKeyId) {
-            setSelectedKeyId(keys[0]._id);
-          }
+          setSelectedKeyId(keys[0]?._id || "");
         }
       } catch {
         // Safe fallback when keys are restricted
@@ -101,7 +110,7 @@ export default function TestApiPage() {
     return () => {
       isMounted = false;
     };
-  }, [orgId, activeProject?._id]);
+  }, [orgId, projectId]);
 
   // Manage Query Params
   const addQueryParam = () => {
@@ -121,29 +130,9 @@ export default function TestApiPage() {
     setQueryParams((prev) => prev.filter((item) => item.id !== id));
   };
 
-  // Manage Headers
-  const addHeader = () => {
-    setRequestHeaders((prev) => [
-      ...prev,
-      { id: Date.now().toString(), key: "", value: "" },
-    ]);
-  };
-
-  const updateHeader = (id, field, val) => {
-    setRequestHeaders((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, [field]: val } : item))
-    );
-  };
-
-  const removeHeader = (id) => {
-    setRequestHeaders((prev) => prev.filter((item) => item.id !== id));
-  };
-
   // Selected API Key label & effective key
   const selectedKey = availableKeys.find((k) => k._id === selectedKeyId);
-  const effectiveApiKey =
-    customApiKey.trim() ||
-    (selectedKey ? `key_${selectedKey.publicKeyId || selectedKey._id.slice(-8)}` : "");
+  const effectiveApiKey = customApiKey.trim();
 
   // Generated cURL Command
   const generatedCurl = useMemo(() => {
@@ -155,44 +144,31 @@ export default function TestApiPage() {
       queryString = `?${search.toString()}`;
     }
 
-    const host = typeof window !== "undefined" ? window.location.origin : "https://gateway.apishield.io";
-    const cleanPath = endpointPath.startsWith("/") ? endpointPath : `/${endpointPath}`;
-    let cmd = `curl -X ${method} "${host}${cleanPath}${queryString}" \\\n`;
-    cmd += `  -H "x-api-key: ${effectiveApiKey || "YOUR_APISHIELD_API_KEY"}" \\\n`;
-
-    requestHeaders
-      .filter((h) => h.key.trim())
-      .forEach((h) => {
-        cmd += `  -H "${h.key.trim()}: ${h.value.trim()}" \\\n`;
-      });
+    if (!endpointPath) return "";
+    const gatewayUrl = new URL(endpointPath, window.location.origin).href;
+    let cmd = `curl -X ${method} "${gatewayUrl}${queryString}" \\\n`;
+    cmd += `  -H "x-api-key: YOUR_APISHIELD_API_KEY" \\\n`;
 
     if (["POST", "PUT", "PATCH"].includes(method) && requestBody.trim()) {
       cmd += `  -H "Content-Type: application/json" \\\n`;
-      cmd += `  -d '${requestBody.replace(/\n/g, "")}'`;
+      cmd += `  -d '${requestBody.replace(/'/g, "'\"'\"'")}'`;
     } else {
       cmd = cmd.slice(0, -3); // trim trailing slash and newline
     }
 
     return cmd;
-  }, [method, endpointPath, queryParams, requestHeaders, requestBody, effectiveApiKey]);
+  }, [method, endpointPath, queryParams, requestBody]);
 
   // Execute Gateway Request
   const handleSendRequest = async () => {
     setLoading(true);
     const startTime = performance.now();
 
-    const paramObj = {};
+    const paramObj = new URLSearchParams();
     queryParams
       .filter((p) => p.key.trim())
       .forEach((p) => {
-        paramObj[p.key.trim()] = p.value.trim();
-      });
-
-    const headerObj = {};
-    requestHeaders
-      .filter((h) => h.key.trim())
-      .forEach((h) => {
-        headerObj[h.key.trim()] = h.value.trim();
+        paramObj.append(p.key.trim(), p.value.trim());
       });
 
     let parsedBody;
@@ -200,12 +176,14 @@ export default function TestApiPage() {
       try {
         parsedBody = JSON.parse(requestBody);
       } catch {
-        parsedBody = requestBody;
+        setLoading(false);
+        setResponseResult({ status: null, latency: 0, size: "—", statusText: "Invalid JSON", data: { message: "Enter a valid JSON request body." }, headers: {} });
+        return;
       }
     }
 
     // Require target configuration
-    if (!orgId || !activeProject?._id || !activeUpstreamApi?._id) {
+    if (!endpointPath) {
       setLoading(false);
       setResponseResult({
         status: 400,
@@ -223,19 +201,23 @@ export default function TestApiPage() {
       return;
     }
 
-    const keyToUse = customApiKey.trim() || effectiveApiKey;
+    if (!effectiveApiKey) {
+      setLoading(false);
+      setResponseResult({ status: null, latency: 0, size: "—", statusText: "API key required", data: { message: "Paste the plaintext API key to send a request." }, headers: {} });
+      return;
+    }
+    const keyToUse = effectiveApiKey;
 
     try {
       const res = await gatewayApi.call(
         orgId,
-        activeProject._id,
-        activeUpstreamApi._id,
+        projectId,
+        target._id,
         keyToUse,
         {
           method,
           queryParams: paramObj,
           body: parsedBody,
-          headers: headerObj,
         }
       );
       const duration = Math.round(performance.now() - startTime);
@@ -259,7 +241,7 @@ export default function TestApiPage() {
 
       setResponseResult({
         status: err.response?.status || 502,
-        statusText: err.response?.statusText || "Gateway Error",
+        statusText: err.response ? (err.response.statusText || "Gateway error") : (err.code === "ECONNABORTED" ? "Request timed out" : "Network error"),
         latency: duration,
         size: `${(sizeBytes / 1024).toFixed(1)} KB`,
         data: errPayload,
@@ -371,7 +353,7 @@ export default function TestApiPage() {
 
         {/* Upstream API Switcher Pill */}
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          {upstreamApis?.length > 1 && (
+          {!requestedUpstreamId && upstreamApis?.length > 1 && (
             <div className="relative">
               <button
                 onClick={() => setApiDropdownOpen(!apiDropdownOpen)}
@@ -380,7 +362,7 @@ export default function TestApiPage() {
               >
                 <Server className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="truncate max-w-[130px]">
-                  {activeUpstreamApi?.name || "Select API"}
+                  {target?.name || "Select API"}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
               </button>
@@ -391,7 +373,7 @@ export default function TestApiPage() {
                     Upstream APIs
                   </div>
                   {upstreamApis.map((api) => {
-                    const isSelected = activeUpstreamApi?._id === api._id;
+                    const isSelected = target?._id === api._id;
                     return (
                       <button
                         key={api._id}
@@ -440,7 +422,7 @@ export default function TestApiPage() {
               <input
                 type="text"
                 value={endpointPath}
-                onChange={(e) => setEndpointPath(e.target.value)}
+                readOnly
                 className="w-full bg-[#090d16] text-gray-200 font-mono text-xs border border-white/10 rounded-lg px-3.5 py-2.5 focus:outline-none focus:border-emerald-500 placeholder-gray-600 transition-colors"
                 placeholder="/gateway/upstream/endpoint"
               />
@@ -477,19 +459,6 @@ export default function TestApiPage() {
               )}
             </button>
 
-            <button
-              onClick={() => setActiveTab("headers")}
-              className={`pb-2.5 text-xs font-medium transition-colors relative shrink-0 ${
-                activeTab === "headers"
-                  ? "text-emerald-400 font-semibold"
-                  : "text-gray-400 hover:text-gray-200"
-              }`}
-            >
-              Headers {requestHeaders.length > 0 && `(${requestHeaders.length})`}
-              {activeTab === "headers" && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500 rounded-full" />
-              )}
-            </button>
           </div>
 
           {/* TAB 1: Query Parameters */}
@@ -577,63 +546,6 @@ export default function TestApiPage() {
                 placeholder={'{\n  "key": "value"\n}'}
                 className="w-full bg-[#090d16] text-gray-200 font-mono text-xs border border-white/10 rounded-lg p-3 focus:outline-none focus:border-emerald-500 transition-colors leading-relaxed"
               />
-            </div>
-          )}
-
-          {/* TAB 3: Headers */}
-          {activeTab === "headers" && (
-            <div className="space-y-3">
-              {requestHeaders.length === 0 ? (
-                <div className="py-6 px-4 text-center border border-dashed border-white/10 rounded-lg text-gray-500 text-xs">
-                  <p>No custom request headers configured.</p>
-                  <button
-                    type="button"
-                    onClick={addHeader}
-                    className="mt-2 text-emerald-400 hover:text-emerald-300 font-medium inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add first header</span>
-                  </button>
-                </div>
-              ) : (
-                <>
-                  {requestHeaders.map((header) => (
-                    <div key={header.id} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={header.key}
-                        onChange={(e) => updateHeader(header.id, "key", e.target.value)}
-                        placeholder="Header Name"
-                        className="flex-1 min-w-0 bg-[#090d16] text-gray-200 font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder-gray-600 transition-colors"
-                      />
-                      <input
-                        type="text"
-                        value={header.value}
-                        onChange={(e) => updateHeader(header.id, "value", e.target.value)}
-                        placeholder="Value"
-                        className="flex-1 min-w-0 bg-[#090d16] text-gray-200 font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder-gray-600 transition-colors"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeHeader(header.id)}
-                        className="p-2 text-rose-400/80 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors shrink-0"
-                        title="Remove Header"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={addHeader}
-                    className="w-full py-2 border border-dashed border-white/15 hover:border-emerald-500/40 rounded-lg text-xs font-medium text-gray-400 hover:text-emerald-400 transition-colors flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Header</span>
-                  </button>
-                </>
-              )}
             </div>
           )}
 

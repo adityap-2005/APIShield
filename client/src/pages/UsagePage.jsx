@@ -63,11 +63,13 @@ const METHOD_STYLES = {
 };
 
 export default function UsagePage() {
-  const { activeOrg, switchUpstreamApi } = useOrg();
+  const { activeOrg } = useOrg();
   const params = useParams();
   const navigate = useNavigate();
   const orgId = params.organizationId || activeOrg?._id;
 
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -84,18 +86,15 @@ export default function UsagePage() {
     try {
       setLoading(true);
       setError("");
-      const response = await analyticsApi.getAnalytics(orgId);
+      const response = await analyticsApi.getAnalytics(orgId, { from: from || undefined, to: to || undefined, method: methodFilter === "ALL" ? undefined : methodFilter, outcome: outcomeFilter === "ALL" ? undefined : outcomeFilter });
       setAnalytics(response.data?.data || null);
     } catch (err) {
-      if (err.response?.status === 403) {
-        setError("API Usage statistics require OWNER or ADMIN role in this organization.");
-      } else {
-        setAnalytics(null);
-      }
+      setAnalytics(null);
+      setError(err.response?.data?.message || "Could not load analytics.");
     } finally {
       setLoading(false);
     }
-  }, [orgId]);
+  }, [orgId, from, to, methodFilter, outcomeFilter]);
 
   useEffect(() => {
     loadUsageData();
@@ -109,7 +108,7 @@ export default function UsagePage() {
 
   const successRate = totalReqs > 0
     ? ((successfulReqs / totalReqs) * 100).toFixed(2) + "%"
-    : "100%";
+    : "—";
   const errorRate = totalReqs > 0
     ? ((failedReqs / totalReqs) * 100).toFixed(2) + "%"
     : "0.00%";
@@ -131,7 +130,7 @@ export default function UsagePage() {
 
       let matchOutcome = true;
       if (outcomeFilter === "SUCCESS") {
-        matchOutcome = (ep.failed ?? 0) === 0;
+        matchOutcome = ep.failed === 0;
       } else if (outcomeFilter === "FAILED") {
         matchOutcome = (ep.failed ?? 0) > 0;
       }
@@ -153,12 +152,8 @@ export default function UsagePage() {
   }, [searchQuery, methodFilter, outcomeFilter]);
 
   const handleTestEndpoint = (ep) => {
-    const formatted = formatEndpointDisplay(ep.endpoint);
-    switchUpstreamApi({
-      name: formatted.path.replace(/^\//, ""),
-      path: formatted.path,
-    });
-    navigate("/test-api");
+    const query = new URLSearchParams({ projectId: ep.projectId, upstreamApiId: ep.upstreamApiId, integrationId: ep.integrationId });
+    navigate(`/org/${orgId}/test-api?${query}`);
   };
 
   const formatNumber = (num) => {
@@ -192,6 +187,10 @@ export default function UsagePage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
+      </div>
       {error && <ErrorMessage message={error} onRetry={loadUsageData} />}
 
       {/* ── METRIC CARDS ──────────────────────────────────────────────────── */}
@@ -341,12 +340,12 @@ export default function UsagePage() {
                       METHOD_STYLES[method] || "bg-emerald-500/10 text-emerald-400 border-emerald-500/25";
                     const { path, query, fullRaw } = formatEndpointDisplay(ep.endpoint);
                     const requestsCount = ep.requests ?? ep.count ?? 0;
-                    const epFailed = ep.failed ?? 0;
-                    const epSuccessRate = requestsCount > 0
+                    const epFailed = ep.failed;
+                    const epSuccessRate = requestsCount > 0 && epFailed != null
                       ? (((requestsCount - epFailed) / requestsCount) * 100).toFixed(2) + "%"
-                      : "100.00%";
-                    const epAvgLatency = ep.avgLatency || avgResponseTime || 0;
-                    const epP95Latency = ep.p95Latency || (epAvgLatency ? Math.round(epAvgLatency * 1.6) : 0);
+                      : "—";
+                    const epAvgLatency = ep.avgLatency;
+                    const epP95Latency = ep.p95Latency;
 
                     return (
                       <tr key={i} className="hover:bg-white/[0.02] transition-colors group">
@@ -385,23 +384,24 @@ export default function UsagePage() {
                         {/* Failed */}
                         <td className="py-3.5 px-4 text-right text-xs">
                           <span className={epFailed > 0 ? "text-rose-400 font-medium" : "text-gray-500"}>
-                            {epFailed.toLocaleString()}
+                            {epFailed?.toLocaleString() ?? "—"}
                           </span>
                         </td>
 
                         {/* Avg Latency */}
                         <td className="py-3.5 px-4 text-right text-gray-300 text-xs">
-                          {epAvgLatency} ms
+                          {epAvgLatency == null ? "—" : `${Math.round(epAvgLatency)} ms`}
                         </td>
 
                         {/* p95 Latency */}
                         <td className="py-3.5 px-4 text-right text-gray-400 text-xs">
-                          {epP95Latency} ms
+                          {epP95Latency == null ? "—" : `${epP95Latency} ms`}
                         </td>
 
                         {/* Action: Test Endpoint */}
                         <td className="py-3.5 px-5 text-right">
                           <button
+                            disabled={!ep.upstreamApiId || !ep.projectId || !ep.integrationId}
                             onClick={() => handleTestEndpoint(ep)}
                             className="p-1.5 rounded-md hover:bg-emerald-500/10 text-gray-400 hover:text-emerald-400 border border-transparent hover:border-emerald-500/30 transition-colors inline-flex items-center justify-center"
                             title="Test this endpoint"

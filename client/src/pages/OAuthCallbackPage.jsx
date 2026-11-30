@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import authApi from "../api/auth";
+import { setStoredAccessToken } from "../api/axiosInstance";
 import { AlertCircle, ArrowLeft, Terminal } from "lucide-react";
 import LoadingSpinner from "../components/LoadingSpinner";
 import BrandLogo from "../components/BrandLogo";
@@ -46,6 +47,7 @@ export default function OAuthCallbackPage() {
         }
 
         // 3. Fetch authenticated user profile using the new access token
+        setStoredAccessToken(accessToken);
         const profileRes = await authApi.getProfile();
         const user = profileRes.data?.data || profileRes.data?.user;
 

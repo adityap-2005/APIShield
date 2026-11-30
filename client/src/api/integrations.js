@@ -40,12 +40,12 @@ const integrationsApi = {
   disable: (organizationId, projectId, integrationId) =>
     axiosInstance.patch(`/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/disable`),
 
-  // Deprecated environment stubs for backward safety
-  createEnvironment: () => Promise.resolve({ data: { success: true, data: null } }),
-  getEnvironments: () => Promise.resolve({ data: { success: true, data: [] } }),
-  getEnvironment: () => Promise.resolve({ data: { success: true, data: null } }),
-  updateEnvironment: () => Promise.resolve({ data: { success: true, data: null } }),
-  disableEnvironment: () => Promise.resolve({ data: { success: true, data: null } }),
+  createEnvironment: (orgId, projectId, integrationId, name) =>
+    axiosInstance.post(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`, { name }),
+  getEnvironments: (orgId, projectId, integrationId) =>
+    axiosInstance.get(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`),
+  updateEnvironment: (orgId, projectId, integrationId, environmentId, data) =>
+    axiosInstance.patch(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments/${environmentId}`, data),
 };
 
 export default integrationsApi;

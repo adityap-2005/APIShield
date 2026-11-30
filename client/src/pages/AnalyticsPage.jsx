@@ -31,6 +31,8 @@ export default function AnalyticsPage() {
   const params = useParams();
   const orgId = params.organizationId || activeOrg?._id;
 
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -40,14 +42,11 @@ export default function AnalyticsPage() {
     try {
       setLoading(true);
       setError("");
-      const response = await analyticsApi.getAnalytics(orgId);
+      const response = await analyticsApi.getAnalytics(orgId, { from: from || undefined, to: to || undefined });
       setAnalytics(response.data?.data || null);
     } catch (err) {
-      if (err.response?.status === 403) {
-        setError("API Analytics requires OWNER or ADMIN role in this organization.");
-      } else {
-        setAnalytics(null);
-      }
+      setAnalytics(null);
+      setError(err.response?.data?.message || "Could not load analytics.");
     } finally {
       setLoading(false);
     }
@@ -55,7 +54,7 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     loadAnalytics();
-  }, [orgId]);
+  }, [orgId, from, to]);
 
   if (loading) {
     return <LoadingSpinner message="Loading analytics dashboard..." />;
@@ -75,7 +74,7 @@ export default function AnalyticsPage() {
 
   const successRate = totalRequests > 0
     ? ((successfulRequests / totalRequests) * 100).toFixed(2) + "%"
-    : "100%";
+    : "—";
   const errorRate = totalRequests > 0
     ? ((failedRequests / totalRequests) * 100).toFixed(2) + "%"
     : "0.00%";
@@ -104,6 +103,10 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
+      </div>
       {error && <ErrorMessage message={error} onRetry={loadAnalytics} />}
 
       {/* ── TOP 4 KPI CARDS ────────────────────────────────────────────────── */}

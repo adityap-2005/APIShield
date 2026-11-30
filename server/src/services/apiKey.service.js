@@ -1,5 +1,5 @@
+import Environment from "../models/environment.model.js";
 import ApiKey from "../models/apiKey.model.js";
-import Project from "../models/project.model.js";
 
 import auditLogService from "./auditLog.service.js";
 
@@ -20,6 +20,8 @@ import {
     _getApiKeyById,
     _authorizeApiKeyManagement
 } from "../helpers/apiKey.helper.js";
+
+import { serializeApiKey } from "../serializers/apiKey.serializer.js";
 
 class ApiKeyService {
 
@@ -71,6 +73,10 @@ class ApiKeyService {
             );
         }
 
+        if (environmentId && !await Environment.exists({ _id: environmentId, organizationId, projectId, status: "ACTIVE" })) {
+            throw new ApiError(400, "Select an active environment in this project.");
+        }
+
         // Generate API Key
         const {
             apiKey,
@@ -110,7 +116,7 @@ class ApiKeyService {
 
         return {
             apiKey,
-            apiKeyDetails: createdApiKey
+            apiKeyDetails: serializeApiKey(createdApiKey)
         };
     }
 
@@ -139,7 +145,7 @@ class ApiKeyService {
             projectId
         }).sort({ createdAt: -1 });
 
-        return apiKeys;
+        return apiKeys.map(serializeApiKey);
     }
 
     async getApiKeyById(
@@ -170,7 +176,7 @@ class ApiKeyService {
                 organizationId
             );
 
-        return apiKey;
+        return serializeApiKey(apiKey);
     }
 
     async updateApiKey(
@@ -280,7 +286,7 @@ class ApiKeyService {
             }
         });
 
-        return apiKey;
+        return serializeApiKey(apiKey);
     }
 
     async rotateApiKey(
@@ -385,7 +391,7 @@ class ApiKeyService {
 
         return {
             apiKey: newPlainApiKey,
-            apiKeyDetails: apiKey
+            apiKeyDetails: serializeApiKey(apiKey)
         };
     }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useLocation } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import invitationsApi from "../api/invitations";
@@ -13,12 +13,18 @@ import { canCancelInvitation } from "../utils/permissions";
 import { Mail, Check, X, Ban, Building2 } from "lucide-react";
 
 export default function InvitationsPage() {
-  const { activeOrg, fetchOrganizations } = useOrg();
+  const { activeOrg, organizations, fetchOrganizations } = useOrg();
   const { organizationId } = useParams();
   const location = useLocation();
 
   const isOrgContext = Boolean(organizationId) || location.pathname.startsWith("/org/");
   const targetOrgId = organizationId || activeOrg?._id;
+
+  const pendingInvite = useRef(null);
+  const [pendingInviteId, setPendingInviteId] = useState(null);
+
+  const org = organizations.find((item) => item._id === targetOrgId);
+  const canManageInvitations = canCancelInvitation(org);
 
   const [invitations, setInvitations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,7 +42,7 @@ export default function InvitationsPage() {
       setError("");
 
       if (isOrgContext) {
-        if (!targetOrgId) {
+        if (!targetOrgId || !canManageInvitations) {
           setInvitations([]);
           setLoading(false);
           return;
@@ -56,24 +62,36 @@ export default function InvitationsPage() {
 
   useEffect(() => {
     loadInvitations();
-  }, [isOrgContext, targetOrgId]);
+  }, [isOrgContext, targetOrgId, canManageInvitations]);
 
   const handleAcceptMyInvitation = async (invitationId) => {
+    if (pendingInvite.current) return;
+    pendingInvite.current = invitationId;
+    setPendingInviteId(invitationId);
     try {
       await invitationsApi.accept(invitationId);
       loadInvitations();
-      fetchOrganizations();
+      await fetchOrganizations();
     } catch (err) {
       alert(err.response?.data?.message || "Failed to accept invitation.");
+    } finally {
+      pendingInvite.current = null;
+      setPendingInviteId(null);
     }
   };
 
   const handleRejectMyInvitation = async (invitationId) => {
+    if (pendingInvite.current) return;
+    pendingInvite.current = invitationId;
+    setPendingInviteId(invitationId);
     try {
       await invitationsApi.reject(invitationId);
       loadInvitations();
     } catch (err) {
       alert(err.response?.data?.message || "Failed to reject invitation.");
+    } finally {
+      pendingInvite.current = null;
+      setPendingInviteId(null);
     }
   };
 
@@ -120,6 +138,7 @@ export default function InvitationsPage() {
       {error && <ErrorMessage message={error} onRetry={loadInvitations} />}
 
       {/* USER PERSONAL INVITATIONS VIEW */}
+      {isOrgContext && org && !canManageInvitations && <p>Workspace invitation management requires an owner or administrator.</p>}
       {!isOrgContext && !error && (
         <div className="space-y-4">
           <h2 className="text-xs font-mono font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-2">
@@ -151,12 +170,14 @@ export default function InvitationsPage() {
 
                   <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                     <button
+                      disabled={Boolean(pendingInviteId) || new Date(inv.expiresAt) <= new Date()}
                       onClick={() => handleAcceptMyInvitation(inv._id)}
                       className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5"
                     >
                       <Check className="w-3.5 h-3.5" /> Accept
                     </button>
                     <button
+                      disabled={Boolean(pendingInviteId) || new Date(inv.expiresAt) <= new Date()}
                       onClick={() => handleRejectMyInvitation(inv._id)}
                       className="btn-secondary text-xs px-3 py-1.5 text-red-400 border-red-800/60 hover:bg-red-950/40 flex items-center gap-1.5"
                     >
@@ -171,7 +192,7 @@ export default function InvitationsPage() {
       )}
 
       {/* ORGANIZATION INVITATIONS MANAGEMENT VIEW */}
-      {isOrgContext && !error && (
+      {isOrgContext && canManageInvitations && !error && (
         <div className="space-y-4">
           <h2 className="text-xs font-mono font-semibold text-gray-400 uppercase tracking-wider">
             Invitations Sent by Workspace ({invitations.length})
@@ -210,7 +231,7 @@ export default function InvitationsPage() {
                       </div>
                     </div>
 
-                    {inv.status === "PENDING" && canCancelInvitation(activeOrg) && (
+                    {inv.status === "PENDING" && canManageInvitations && (
                       <div className="pt-2 border-t border-white/5 flex justify-end">
                         <button
                           type="button"
@@ -256,7 +277,7 @@ export default function InvitationsPage() {
                           {new Date(inv.expiresAt).toLocaleDateString()}
                         </td>
                         <td>
-                          {inv.status === "PENDING" && canCancelInvitation(activeOrg) && (
+                          {inv.status === "PENDING" && canManageInvitations && (
                             <button
                               onClick={() => openCancelConfirm(inv._id)}
                               className="p-1.5 text-gray-500 hover:text-red-400 rounded transition-colors"

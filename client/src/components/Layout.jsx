@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Outlet, useParams } from "react-router-dom";
+import { Outlet, useLocation, useParams } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import { useOrg } from "../context/OrgContext";
@@ -8,11 +8,14 @@ import CreateOrgModal from "./CreateOrgModal";
 import { Building2, Plus } from "lucide-react";
 
 export default function Layout() {
-  const { fetchOrganizations, isLoading, activeOrg, organizations, switchOrg } = useOrg();
+  const { fetchOrganizations, isLoading, error, activeOrg, organizations, switchOrg } = useOrg();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
   const { organizationId } = useParams();
+  const { pathname } = useLocation();
+  const personalRoute = ["/dashboard", "/invitations", "/profile", "/settings/personal"].includes(pathname);
+  const targetOrg = organizations.find((org) => org._id === organizationId);
 
   useEffect(() => {
     fetchOrganizations();
@@ -52,7 +55,13 @@ export default function Layout() {
 
         <main className="flex-1 overflow-y-auto w-full mx-auto p-4 sm:p-6 lg:p-8">
           {/* Zero Organization view prompt */}
-          {organizations.length === 0 ? (
+          {error ? (
+            <p role="alert">{error} <button className="btn-secondary" onClick={fetchOrganizations}>Retry</button></p>
+          ) : organizationId && !targetOrg ? (
+            <p role="alert">This workspace is unavailable.</p>
+          ) : organizationId && activeOrg?._id !== organizationId ? (
+            <LoadingSpinner message="Switching workspace…" />
+          ) : organizations.length === 0 && !personalRoute ? (
             <div className="max-w-md mx-auto my-16 text-center card bg-bg-shield-surface border border-white/10 p-8 rounded-xl">
               <div className="w-12 h-12 rounded-xl bg-emerald-950/60 border border-emerald-800/40 flex items-center justify-center mx-auto mb-4 text-emerald-400">
                 <Building2 className="w-6 h-6" />
@@ -70,7 +79,7 @@ export default function Layout() {
               </button>
             </div>
           ) : (
-            <Outlet />
+            <Outlet key={personalRoute ? "personal" : activeOrg?._id} />
           )}
         </main>
       </div>

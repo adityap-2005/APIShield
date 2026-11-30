@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import Session from "../models/session.model.js";
 import User from "../models/user.model.js";
 import { ACCOUNT_STATUS } from "../constants/accountStatus.js";
 
@@ -38,6 +39,16 @@ const protect = async (req, res, next) => {
                 success: false,
                 message: "Your account is inactive."
             });
+        }
+
+        const activeSession = typeof decoded.familyId === "string" && await Session.exists({
+            user: user._id,
+            familyId: decoded.familyId,
+            revokedAt: null,
+            expiresAt: { $gt: new Date() }
+        });
+        if (!activeSession) {
+            return res.status(401).json({ success: false, message: "Session is no longer active." });
         }
 
         req.user = user;

@@ -42,6 +42,7 @@ export default function AuditLogsPage() {
       setPagination(data?.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 });
     } catch (err) {
       setLogs([]);
+      setError(err.response?.data?.message || "Failed to load audit events.");
     } finally {
       setLoading(false);
     }
@@ -73,9 +74,9 @@ export default function AuditLogsPage() {
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      const matchActor = (log.actorName || log.userId?.name || log.userEmail || "").toLowerCase().includes(q);
+      const matchActor = (log.actor?.name || log.actor?.email || log.actorName || log.userId?.name || log.userEmail || "").toLowerCase().includes(q);
       const matchAction = (log.action || "").toLowerCase().includes(q);
-      const matchTarget = (log.target || log.entityId || "").toLowerCase().includes(q);
+      const matchTarget = (log.entity?.name || log.entity?.id || log.target || log.entityId || "").toLowerCase().includes(q);
       return matchActor || matchAction || matchTarget;
     }
     return true;
@@ -152,7 +153,7 @@ export default function AuditLogsPage() {
           {/* Mobile Card List (sm:hidden) */}
           <div className="sm:hidden space-y-3">
             {filteredLogs.map((log) => {
-              const actorName = log.actorName || log.userId?.name || log.userEmail || "System";
+              const actorName = log.actor?.name || log.actor?.email || log.actorName || log.userId?.name || log.userEmail || "System";
               const actorRole = log.actorRole || "Member";
               const initials = actorName
                 .split(" ")
@@ -199,7 +200,7 @@ export default function AuditLogsPage() {
                     </div>
                     <div className="flex items-center justify-between text-gray-400">
                       <span>Target:</span>
-                      <span className="text-gray-200 truncate max-w-[180px]">{log.target || log.entityId || "—"}</span>
+                      <span className="text-gray-200 truncate max-w-[180px]">{log.entity?.name || log.entity?.id || log.target || log.entityId || "—"}</span>
                     </div>
                     <div className="flex items-center justify-between text-gray-400">
                       <span>Time:</span>
@@ -245,7 +246,7 @@ export default function AuditLogsPage() {
                 </thead>
                 <tbody className="divide-y divide-white/5">
                   {filteredLogs.map((log) => {
-                    const actorName = log.actorName || log.userId?.name || log.userEmail || "System";
+                    const actorName = log.actor?.name || log.actor?.email || log.actorName || log.userId?.name || log.userEmail || "System";
                     const actorRole = log.actorRole || "Member";
                     const initials = actorName
                       .split(" ")
@@ -286,7 +287,7 @@ export default function AuditLogsPage() {
                         </td>
 
                         <td className="py-3.5 px-4 font-mono text-gray-300 max-w-[200px] truncate">
-                          {log.target || log.entityId || "—"}
+                          {log.entity?.name || log.entity?.id || log.target || log.entityId || "—"}
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -321,6 +322,14 @@ export default function AuditLogsPage() {
       )}
 
       {/* Detail Modal */}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && pagination.totalPages > 1 && (
+        <nav aria-label="Audit log pages" className="flex items-center gap-3">
+          <button className="btn-secondary" disabled={currentPage <= 1} onClick={() => setCurrentPage(currentPage - 1)}>Previous</button>
+          <span>Page {currentPage} of {pagination.totalPages}</span>
+          <button className="btn-secondary" disabled={currentPage >= pagination.totalPages} onClick={() => setCurrentPage(currentPage + 1)}>Next</button>
+        </nav>
+      )}
       {selectedLog && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="bg-[#0e131f] border border-white/10 rounded-xl p-4 sm:p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[calc(100vh-2rem)] flex flex-col">

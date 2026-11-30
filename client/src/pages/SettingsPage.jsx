@@ -26,7 +26,7 @@ export default function SettingsPage() {
   const { activeOrg, organizations, updateOrg, removeOrg } = useOrg();
   const navigate = useNavigate();
 
-  const currentOrg = organizations.find((o) => o._id === organizationId) || activeOrg;
+  const currentOrg = organizationId ? organizations.find((o) => o._id === organizationId) : activeOrg;
   const targetOrgId = currentOrg?._id;
   const canManage = canManageOrg(currentOrg);
   const canDelete = canDeleteOrg(currentOrg);
@@ -38,8 +38,6 @@ export default function SettingsPage() {
   const [slug, setSlug] = useState("");
   const [description, setDescription] = useState("");
   const [website, setWebsite] = useState("");
-  const [enforce2FA, setEnforce2FA] = useState(false);
-  const [requireSignedRequests, setRequireSignedRequests] = useState(true);
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -282,61 +280,6 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {/* Security Preferences */}
-          <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-xl space-y-4">
-            <h2 className="text-sm font-bold text-white tracking-tight border-b border-white/10 pb-3">
-              Security Preferences
-            </h2>
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-white">Enforce Two-Factor Authentication</p>
-                  <p className="text-[11px] text-gray-400">
-                    Require all organization members to have 2FA enabled.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => canManage && setEnforce2FA(!enforce2FA)}
-                  disabled={!canManage}
-                  className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors ${!canManage ? "cursor-not-allowed opacity-60" : ""} ${
-                    enforce2FA ? "bg-emerald-500" : "bg-gray-700"
-                  }`}
-                >
-                  <span
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                      enforce2FA ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between border-t border-white/5 pt-3">
-                <div>
-                  <p className="text-xs font-semibold text-white">Require Signed API Requests</p>
-                  <p className="text-[11px] text-gray-400">
-                    Verify request signatures on all upstream gateway routes.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => canManage && setRequireSignedRequests(!requireSignedRequests)}
-                  disabled={!canManage}
-                  className={`w-10 h-5 flex items-center rounded-full p-0.5 transition-colors ${!canManage ? "cursor-not-allowed opacity-60" : ""} ${
-                    requireSignedRequests ? "bg-emerald-500" : "bg-gray-700"
-                  }`}
-                >
-                  <span
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                      requireSignedRequests ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-          </div>
-
           {canManage && (
             <div className="flex justify-end">
               <button
@@ -358,7 +301,7 @@ export default function SettingsPage() {
                 <span>Danger Zone</span>
               </h2>
               <p className="text-xs text-gray-400">
-                Permanently delete this organization and all associated projects, integrations, and API keys. This action cannot be undone.
+                Permanently delete this organization. This action cannot be undone.
               </p>
 
               <div className="pt-2">
@@ -377,16 +320,17 @@ export default function SettingsPage() {
       )}
 
       {/* Delete Confirmation Modal */}
+      {deleteError && <p role="alert">{deleteError}</p>}
       {isDeleteModalOpen && (
         <ConfirmModal
           isOpen={isDeleteModalOpen}
           onClose={() => setIsDeleteModalOpen(false)}
           onConfirm={handleDeleteOrg}
           title="Delete Organization"
-          message={`Are you sure you want to delete ${currentOrg.name}? This will permanently delete all projects, integrations, and API keys.`}
+          description={deleteError || `Are you sure you want to delete ${currentOrg.name}? This action cannot be undone.`}
           confirmText="Yes, delete organization"
-          isDanger={true}
-          isLoading={isDeleting}
+          variant="danger"
+          loading={isDeleting}
         />
       )}
     </div>

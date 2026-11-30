@@ -20,10 +20,14 @@ class UsageService {
                     }
                 );
             } catch (error) {
-                console.error(
-                    "Failed to update upstream API last-used timestamp:",
-                    error.message
-                );
+                console.error("Failed to update upstream API last-used timestamp:", {
+                    upstreamApiId: usageData.upstreamApiId.toString(),
+                    organizationId: usageData.organizationId.toString(),
+                    projectId: usageData.projectId.toString(),
+                    code: typeof error.code === "number"
+                        ? error.code
+                        : null
+                });
             }
         }
 

@@ -43,6 +43,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (new TextEncoder().encode(password).length > 72) {
+      setError("Password cannot exceed 72 bytes.");
+      return;
+    }
+
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
       return;
@@ -84,10 +89,10 @@ export default function RegisterPage() {
             <div className="space-y-2">
               <h2 className="text-xl font-bold text-white">Account created successfully!</h2>
               <p className="text-xs text-gray-400 leading-relaxed">
-                We've sent a verification link to <span className="font-semibold text-blue-300 font-mono">{email}</span>.
+                Your account email is <span className="font-semibold text-blue-300 font-mono">{email}</span>.
               </p>
               <p className="text-xs text-gray-500">
-                Please verify your email address before signing in.
+                You can sign in now.
               </p>
             </div>
 

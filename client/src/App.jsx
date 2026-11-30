@@ -1,3 +1,4 @@
+import EnvironmentsPage from "./pages/EnvironmentsPage";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { OrgProvider } from "./context/OrgContext";
@@ -60,7 +61,7 @@ export default function App() {
                 <Route path="/org/:organizationId/api-keys" element={<ApiKeysPage />} />
                 <Route path="/org/:organizationId/projects" element={<ProjectsPage />} />
                 <Route path="/org/:organizationId/projects/:projectId" element={<ProjectDetailPage />} />
-                <Route path="/org/:organizationId/environments" element={<Navigate to="integrations" replace />} />
+                <Route path="/org/:organizationId/environments" element={<EnvironmentsPage />} />
                 <Route path="/org/:organizationId/integrations" element={<IntegrationsPage />} />
                 <Route path="/org/:organizationId/upstream-apis" element={<UpstreamApisPage />} />
                 <Route path="/org/:organizationId/upstream-apis/test" element={<TestApiPage />} />
@@ -77,7 +78,7 @@ export default function App() {
                 <Route path="/api-keys" element={<ApiKeysPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                <Route path="/environments" element={<Navigate to="/integrations" replace />} />
+                <Route path="/environments" element={<EnvironmentsPage />} />
                 <Route path="/integrations" element={<IntegrationsPage />} />
                 <Route path="/upstream-apis" element={<UpstreamApisPage />} />
                 <Route path="/upstream-apis/test" element={<TestApiPage />} />

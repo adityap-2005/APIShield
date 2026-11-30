@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useRef } from "react";
 import organizationsApi from "../api/organizations";
 import projectsApi from "../api/projects";
 import integrationsApi from "../api/integrations";
@@ -20,7 +20,11 @@ export function OrgProvider({ children }) {
   const [upstreamApis, setUpstreamApis] = useState([]);
   const [activeUpstreamApi, setActiveUpstreamApi] = useState(null);
 
+  const projectRequest = useRef(0);
+  const hierarchyRequest = useRef(0);
+
   const clearHierarchyResources = () => {
+    hierarchyRequest.current += 1;
     setIntegrations([]);
     setActiveIntegration(null);
     setUpstreamApis([]);
@@ -49,6 +53,7 @@ export function OrgProvider({ children }) {
   };
 
   const fetchHierarchyResources = async (organizationId, projectId) => {
+    const request = ++hierarchyRequest.current;
     if (!organizationId || !projectId) {
       clearHierarchyResources();
       return;
@@ -56,6 +61,7 @@ export function OrgProvider({ children }) {
 
     try {
       const response = await integrationsApi.getAll(organizationId, projectId);
+      if (request !== hierarchyRequest.current) return;
       const integrationList = response.data?.data || [];
       setIntegrations(integrationList);
 
@@ -73,11 +79,12 @@ export function OrgProvider({ children }) {
       // Sync upstream APIs from active integration
       syncUpstreamApis(nextInteg);
     } catch {
-      clearHierarchyResources();
+      if (request === hierarchyRequest.current) clearHierarchyResources();
     }
   };
 
   const fetchProjects = async (organizationId) => {
+    const request = ++projectRequest.current;
     if (!organizationId) {
       setProjects([]);
       setActiveProject(null);
@@ -87,6 +94,7 @@ export function OrgProvider({ children }) {
 
     try {
       const response = await projectsApi.getAll(organizationId);
+      if (request !== projectRequest.current) return [];
       const authorizedProjects = response.data?.data || [];
       setProjects(authorizedProjects);
 
@@ -105,6 +113,7 @@ export function OrgProvider({ children }) {
       }
       return authorizedProjects;
     } catch {
+      if (request !== projectRequest.current) return [];
       setProjects([]);
       setActiveProject(null);
       clearHierarchyResources();
@@ -146,6 +155,7 @@ export function OrgProvider({ children }) {
 
   const switchOrg = async (org) => {
     if (!org) return;
+    setProjects([]);
     setActiveOrg(org);
     localStorage.setItem("apiShield_activeOrgId", org._id);
     localStorage.removeItem("apiShield_activeProjectId");
@@ -157,6 +167,7 @@ export function OrgProvider({ children }) {
   };
 
   const switchProject = async (project) => {
+    hierarchyRequest.current += 1;
     if (!project) {
       setActiveProject(null);
       localStorage.removeItem("apiShield_activeProjectId");

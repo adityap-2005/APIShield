@@ -1,3 +1,6 @@
+import mongoose from "mongoose";
+import AuditLog from "../models/auditLog.model.js";
+import { deleteProjectResources } from "../helpers/projectCascade.js";
 import Project from "../models/project.model.js";
 import ProjectMembership from "../models/projectMembership.model.js"
 
@@ -317,33 +320,27 @@ class ProjectService {
             organizationId
         );
 
-        await ProjectMembership.deleteMany({
-            projectId: project._id
-        });
+        const actor = await auditLogService.getActor(userId);
+        const scope = { organizationId: project.organizationId, projectId: project._id };
 
-        await project.deleteOne();
+        await mongoose.connection.transaction(async (session) => {
+            const deleted = await Project.deleteOne(
+                { _id: project._id, organizationId: scope.organizationId },
+                { session }
+            );
+            if (!deleted.deletedCount) throw new ApiError(404, "Project not found.");
 
-        const actor =
-            await auditLogService.getActor(userId);
-
-        await auditLogService.log({
-            organizationId,
-
-            projectId: project._id,
-
-            actor,
-
-            action:
-                AUDIT_ACTIONS.PROJECT_DELETED,
-
-            entity: {
-                id: project._id,
-                type:
-                    AUDIT_ENTITY_TYPES.PROJECT,
-                name: project.name
-            },
-
-            metadata: {}
+            await deleteProjectResources(scope, session);
+            await AuditLog.create([{
+                ...scope,
+                actor,
+                action: AUDIT_ACTIONS.PROJECT_DELETED,
+                entity: {
+                    id: project._id,
+                    type: AUDIT_ENTITY_TYPES.PROJECT,
+                    name: project.name
+                }
+            }], { session });
         });
 
         return;
@@ -486,6 +483,7 @@ class ProjectService {
 
         return projectMembers.map(member => ({
             projectMembershipId: member._id,
+            membershipId: member.membershipId._id,
             projectRole: member.role,
             organizationRole: member.membershipId.role,
             status: member.membershipId.status,

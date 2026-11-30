@@ -36,7 +36,8 @@ class UpstreamApiController {
                 req.user._id,
                 organizationId,
                 projectId,
-                integrationId
+                integrationId,
+                req.params.environmentId
             );
 
         return res.status(200).json({
@@ -59,7 +60,8 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                upstreamApiId
+                upstreamApiId,
+                req.params.environmentId
             );
 
         return res.status(200).json({
@@ -83,7 +85,8 @@ class UpstreamApiController {
                 projectId,
                 integrationId,
                 upstreamApiId,
-                req.body
+                req.body,
+                req.params.environmentId
             );
 
         return res.status(200).json({
@@ -106,7 +109,8 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                upstreamApiId
+                upstreamApiId,
+                req.params.environmentId
             );
 
         return res.status(200).json({

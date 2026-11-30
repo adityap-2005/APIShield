@@ -1,3 +1,4 @@
+import integrationsApi from "../api/integrations";
 /**
  * ApiKeysPage.jsx
  *
@@ -5,7 +6,7 @@
  * Real backend data only. Hierarchy: Organization -> Project -> API Key
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import projectsApi from "../api/projects";
@@ -32,7 +33,11 @@ export default function ApiKeysPage() {
   const { activeOrg, activeProject } = useOrg();
   const [searchParams] = useSearchParams();
 
+  const [selectedKeyDetails, setSelectedKeyDetails] = useState(null);
+  const [detailsPending, setDetailsPending] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
   const [projects, setProjects] = useState([]);
+  const keyRequest = useRef(0);
   const [selectedProjectId, setSelectedProjectId] = useState(
     searchParams.get("projectId") || activeProject?._id || ""
   );
@@ -49,6 +54,8 @@ export default function ApiKeysPage() {
   const [copiedSecret, setCopiedSecret] = useState(false);
 
   // Form State
+  const [keyEnvironments, setKeyEnvironments] = useState([]);
+  const [keyEnvironmentId, setKeyEnvironmentId] = useState("");
   const [keyName, setKeyName] = useState("");
   const [keyDescription, setKeyDescription] = useState("");
   const [expirationPreset, setExpirationPreset] = useState("NEVER");
@@ -74,19 +81,50 @@ export default function ApiKeysPage() {
 
   // Sync with activeProject
   useEffect(() => {
-    if (activeProject?._id && !searchParams.get("projectId")) {
-      setSelectedProjectId(activeProject._id);
-    }
-  }, [activeProject]);
+    setSelectedProjectId(searchParams.get("projectId") || activeProject?._id || "");
+  }, [activeProject, searchParams]);
 
   // Load Keys when project changes
   useEffect(() => {
+    setApiKeys([]);
     if (selectedProjectId && activeOrg?._id) {
       loadApiKeys(selectedProjectId);
     } else {
-      setApiKeys([]);
+      keyRequest.current += 1;
+      setLoadingKeys(false);
     }
   }, [selectedProjectId, activeOrg]);
+
+  useEffect(() => {
+    setShowGenerateModal(false);
+    setCreatedSecret(null);
+    setSelectedKeyDetails(null);
+    setConfirmState((prev) => ({ ...prev, isOpen: false }));
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    setKeyEnvironments([]);
+    setKeyEnvironmentId("");
+    const orgId = activeOrg?._id;
+    if (!showGenerateModal || !orgId || !selectedProjectId) return;
+    let current = true;
+    async function loadEnvironments() {
+      try {
+        const { data } = await integrationsApi.getAll(orgId, selectedProjectId);
+        const lists = await Promise.all(data.data.map(async (integration) => {
+          const { data: response } = await integrationsApi.getEnvironments(orgId, selectedProjectId, integration._id);
+          return response.data.filter((row) => row.status === "ACTIVE").map((row) => ({
+            id: row._id, label: `${integration.name} / ${row.name}`
+          }));
+        }));
+        if (current) setKeyEnvironments(lists.flat());
+      } catch {
+        if (current) setKeyEnvironments([]);
+      }
+    }
+    loadEnvironments();
+    return () => { current = false; };
+  }, [showGenerateModal, activeOrg?._id, selectedProjectId]);
 
   const loadProjects = async () => {
     try {
@@ -106,15 +144,17 @@ export default function ApiKeysPage() {
   };
 
   const loadApiKeys = async (projectId) => {
+    const request = ++keyRequest.current;
     try {
       setLoadingKeys(true);
       setError("");
       const res = await apiKeysApi.getAll(activeOrg._id, projectId);
-      setApiKeys(res.data?.data || []);
+      if (request === keyRequest.current) setApiKeys(res.data?.data || []);
     } catch {
+      if (request !== keyRequest.current) return;
       setError("Failed to load API keys.");
     } finally {
-      setLoadingKeys(false);
+      if (request === keyRequest.current) setLoadingKeys(false);
     }
   };
 
@@ -142,6 +182,7 @@ export default function ApiKeysPage() {
         name: keyName.trim(),
         description: keyDescription.trim() || undefined,
         expiresAt,
+        ...(keyEnvironmentId && { environmentId: keyEnvironmentId }),
       });
 
       const data = res.data?.data;
@@ -245,7 +286,63 @@ export default function ApiKeysPage() {
     });
   };
 
-  const currentProject = projects.find((p) => p._id === selectedProjectId) || activeProject;
+  async function openKeyDetails(key) {
+    const scope = { orgId: activeOrg._id, projectId: selectedProjectId };
+    setDetailsError("");
+    setDetailsPending(true);
+    setSelectedKeyDetails({ ...key, ...scope });
+    try {
+      const { data } = await apiKeysApi.getById(scope.orgId, scope.projectId, key._id);
+      setSelectedKeyDetails({ ...data.data, ...scope });
+    } catch (err) {
+      setDetailsError(err.response?.data?.message || "Failed to load key details.");
+    } finally {
+      setDetailsPending(false);
+    }
+  }
+
+  async function saveKeyDetails(event) {
+    event.preventDefault();
+    if (!canManage || detailsPending || selectedKeyDetails.status !== "ACTIVE") return;
+    const { _id, orgId, projectId, name, description } = selectedKeyDetails;
+    setDetailsPending(true);
+    setDetailsError("");
+    try {
+      await apiKeysApi.update(orgId, projectId, _id, { name: name.trim(), description });
+      setSelectedKeyDetails(null);
+      await loadApiKeys(projectId);
+    } catch (err) {
+      setDetailsError(err.response?.data?.message || "Failed to update key.");
+    } finally {
+      setDetailsPending(false);
+    }
+  }
+
+  function confirmDeleteKey() {
+    const { _id, orgId, projectId, name } = selectedKeyDetails;
+    setSelectedKeyDetails(null);
+    setConfirmState({
+      isOpen: true,
+      title: "Delete API key",
+      description: `Permanently delete ${name}?`,
+      confirmText: "Delete key",
+      loading: false,
+      action: async () => {
+        setConfirmState((prev) => ({ ...prev, loading: true }));
+        try {
+          await apiKeysApi.delete(orgId, projectId, _id);
+          setConfirmState((prev) => ({ ...prev, isOpen: false }));
+          await loadApiKeys(projectId);
+        } catch (err) {
+          setConfirmState((prev) => ({ ...prev, description: err.response?.data?.message || "Failed to delete key." }));
+        } finally {
+          setConfirmState((prev) => ({ ...prev, loading: false }));
+        }
+      },
+    });
+  }
+
+  const currentProject = projects.find((p) => p._id === selectedProjectId);
   const canManage = canManageApiKeys(currentProject);
 
   if (loadingProjects) {
@@ -313,9 +410,9 @@ export default function ApiKeysPage() {
           <div className="sm:hidden divide-y divide-white/5">
             {apiKeys.map((k) => {
               const isRevoked = k.status === "REVOKED";
-              const isExpired = k.status === "EXPIRED";
+              const isExpired = k.status === "EXPIRED" || (k.status === "ACTIVE" && Boolean(k.expiresAt) && new Date(k.expiresAt) <= new Date());
               const isArchived = k.status === "ARCHIVED";
-              const isActive = k.status === "ACTIVE";
+              const isActive = k.status === "ACTIVE" && !isExpired;
               const safeKeyDisplay = k.publicKeyId || "Identifier unavailable";
               const statusLabel = isActive
                 ? "ACTIVE"
@@ -331,7 +428,7 @@ export default function ApiKeysPage() {
                 <div key={k._id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h4 className="font-semibold text-white text-xs">{k.name}</h4>
+                      <h4 className="font-semibold text-white text-xs"><button type="button" className="text-left underline decoration-dotted" onClick={() => openKeyDetails(k)}>{k.name}</button></h4>
                       <p className="text-[11px] text-gray-400 font-mono mt-0.5">{safeKeyDisplay}</p>
                     </div>
                     <span
@@ -415,9 +512,9 @@ export default function ApiKeysPage() {
               <tbody className="divide-y divide-white/5">
                 {apiKeys.map((k) => {
                   const isRevoked = k.status === "REVOKED";
-                  const isExpired = k.status === "EXPIRED";
+                  const isExpired = k.status === "EXPIRED" || (k.status === "ACTIVE" && Boolean(k.expiresAt) && new Date(k.expiresAt) <= new Date());
                   const isArchived = k.status === "ARCHIVED";
-                  const isActive = k.status === "ACTIVE";
+                  const isActive = k.status === "ACTIVE" && !isExpired;
 
                   // Safe key display
                   const safeKeyDisplay = k.publicKeyId || "Identifier unavailable";
@@ -436,7 +533,7 @@ export default function ApiKeysPage() {
                       {/* Key Name + Safe Identifier */}
                       <td className="px-4 py-3.5">
                         <div>
-                          <div className="font-semibold text-white text-xs">{k.name}</div>
+                          <div className="font-semibold text-white text-xs"><button type="button" className="text-left underline decoration-dotted" onClick={() => openKeyDetails(k)}>{k.name}</button></div>
                           <div className="text-[11px] text-gray-500 font-mono flex items-center gap-1.5 mt-0.5">
                             <span>{safeKeyDisplay}</span>
                           </div>
@@ -593,6 +690,14 @@ export default function ApiKeysPage() {
               />
             </div>
 
+            {keyEnvironments.length > 0 && (
+              <label className="block">Environment
+                <select className="input" value={keyEnvironmentId} onChange={(event) => setKeyEnvironmentId(event.target.value)}>
+                  <option value="">Project-wide</option>
+                  {keyEnvironments.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+            )}
             <div>
               <label className="label">Expiration</label>
               <select
@@ -628,13 +733,26 @@ export default function ApiKeysPage() {
         )}
       </Modal>
 
+      <Modal isOpen={Boolean(selectedKeyDetails && selectedKeyDetails.orgId === activeOrg?._id && selectedKeyDetails.projectId === selectedProjectId)} onClose={() => !detailsPending && setSelectedKeyDetails(null)} title="API key details">
+        {selectedKeyDetails && (
+          <form onSubmit={saveKeyDetails} className="space-y-3">
+            <label className="block">Name<input className="input" required disabled={!canManage || detailsPending} value={selectedKeyDetails.name} onChange={(e) => setSelectedKeyDetails({ ...selectedKeyDetails, name: e.target.value })} /></label>
+            <label className="block">Description<textarea className="input" disabled={!canManage || detailsPending} value={selectedKeyDetails.description || ""} onChange={(e) => setSelectedKeyDetails({ ...selectedKeyDetails, description: e.target.value })} /></label>
+            <p>Public identifier: {selectedKeyDetails.publicKeyId || "Unavailable"}</p>
+            {detailsError && <p role="alert">{detailsError}</p>}
+            {canManage && selectedKeyDetails.status === "ACTIVE" && <button className="btn-primary" disabled={detailsPending || !selectedKeyDetails.name.trim()}>Save key</button>}
+            {canManage && selectedKeyDetails.status === "ARCHIVED" && <button type="button" className="btn-secondary" disabled={detailsPending} onClick={confirmDeleteKey}>Delete archived key</button>}
+          </form>
+        )}
+      </Modal>
+
       {/* Confirmation Dialog */}
       <ConfirmModal
         isOpen={confirmState.isOpen}
         onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
         onConfirm={confirmState.action}
         title={confirmState.title}
-        message={confirmState.description}
+        description={confirmState.description}
         confirmText={confirmState.confirmText}
         loading={confirmState.loading}
       />

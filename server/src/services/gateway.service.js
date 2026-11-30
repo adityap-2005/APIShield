@@ -1,5 +1,8 @@
+import Environment from "../models/environment.model.js";
 import axios from "axios";
 
+import { _getProjectById } from "../helpers/project.helper.js";
+import { _getOrganizationById } from "../helpers/organization.helper.js";
 import Integration from "../models/integration.model.js";
 
 import {
@@ -12,11 +15,11 @@ import usageService from "./usage.service.js";
 
 
 class GatewayService {
-
     async getUpstreamApiCredential(
         upstreamApiId,
         organizationId,
-        projectId
+        projectId,
+        keyEnvironmentId
     ) {
 
         const upstreamApi =
@@ -52,6 +55,17 @@ class GatewayService {
                 400,
                 "Upstream API is disabled."
             );
+        }
+
+        const environmentId = upstreamApi.environmentId;
+        if (keyEnvironmentId && String(keyEnvironmentId) !== String(environmentId)) {
+            throw new ApiError(403, "API key does not belong to this environment.");
+        }
+        if (environmentId && !await Environment.exists({
+            _id: environmentId, organizationId, projectId,
+            integrationId: upstreamApi.integrationId, status: "ACTIVE"
+        })) {
+            throw new ApiError(403, "Upstream environment is unavailable.");
         }
 
         if (upstreamApi.authentication?.type === "NONE") {
@@ -102,20 +116,22 @@ class GatewayService {
             );
         }
 
+        await _getOrganizationById(organizationId);
+        await _getProjectById(projectId, organizationId);
+
         const {
             upstreamApi,
             credential
         } = await this.getUpstreamApiCredential(
             upstreamApiId,
             organizationId,
-            projectId
+            projectId,
+            apiKeyContext.environmentId
         );
 
         const startedAt = Date.now();
 
-        const endpoint =
-            requestContext?.endpoint ||
-            `${upstreamApi.baseUrl}${upstreamApi.path}`;
+        const endpoint = `upstream:${upstreamApi._id}`;
 
         const recordUsage = async (statusCode) => {
             try {
@@ -123,7 +139,7 @@ class GatewayService {
                     apiKeyId: apiKeyContext.apiKeyId,
                     organizationId,
                     projectId,
-                    ...(apiKeyContext.environmentId ? { environmentId: apiKeyContext.environmentId } : {}),
+                    ...(upstreamApi.environmentId ? { environmentId: upstreamApi.environmentId } : {}),
                     upstreamApiId: upstreamApi._id,
                     method: requestContext?.method || "GET",
                     endpoint,
@@ -160,10 +176,11 @@ class GatewayService {
 
             if (axios.isAxiosError(error)) {
                 console.error("Gateway upstream error:", {
-                    code: error.code,
-                    status: error.response?.status,
-                    data: error.response?.data,
-                    message: error.message
+                    upstreamApiId: upstreamApi._id.toString(),
+                    organizationId: organizationId.toString(),
+                    projectId: projectId.toString(),
+                    code: error.code || "UNKNOWN",
+                    status: error.response?.status || null
                 });
             }
 

@@ -1,4 +1,4 @@
-import axiosInstance from "./axiosInstance";
+import axiosInstance, { refreshSession } from "./axiosInstance";
 
 const authApi = {
   // POST /api/v1/auth/register
@@ -12,7 +12,7 @@ const authApi = {
   // POST /api/v1/auth/refresh
   // Exchanges HTTP-only refreshToken cookie for a new accessToken
   refreshToken: () =>
-    axiosInstance.post("/auth/refresh"),
+    refreshSession(),
 
   // POST /api/v1/auth/logout
   // Revokes refreshToken and clears HTTP-only cookie

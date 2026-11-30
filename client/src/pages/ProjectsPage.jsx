@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 export default function ProjectsPage() {
-  const { activeOrg } = useOrg();
+  const { activeOrg, addProject, removeProject } = useOrg();
   const params = useParams();
   const orgId = params.organizationId || activeOrg?._id;
 
@@ -73,7 +73,8 @@ export default function ProjectsPage() {
     try {
       setSubmitting(true);
       setModalError("");
-      await projectsApi.create(orgId, name.trim(), description.trim() || undefined);
+      const response = await projectsApi.create(orgId, name.trim(), description.trim() || undefined);
+      if (activeOrg?._id === orgId && response.data?.data) addProject(response.data.data);
       setName("");
       setDescription("");
       setShowCreateModal(false);
@@ -99,6 +100,7 @@ export default function ProjectsPage() {
     try {
       setConfirmState((prev) => ({ ...prev, loading: true }));
       await projectsApi.delete(orgId, projectId);
+      if (activeOrg?._id === orgId) removeProject(projectId);
       setConfirmState({ isOpen: false, projectId: null, projectName: "", loading: false });
       loadProjects();
     } catch (err) {

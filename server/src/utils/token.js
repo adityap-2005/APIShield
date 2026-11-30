@@ -2,9 +2,9 @@
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 
-export const generateAccessToken = (userId) => {
+export const generateAccessToken = (userId, familyId) => {
     return jwt.sign(
-        { userId },
+        { userId, familyId },
         process.env.JWT_SECRET,
         {
             expiresIn: process.env.JWT_ACCESS_EXPIRES_IN || "15m"

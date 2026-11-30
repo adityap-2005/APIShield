@@ -18,7 +18,6 @@ class GatewayController {
                 req.apiKeyContext,
                 {
                     method: req.method,
-                    endpoint: req.originalUrl,
                     queryParams: req.query,
                     body: req.body
                 }

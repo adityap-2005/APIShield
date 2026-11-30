@@ -1,6 +1,6 @@
 import { createContext, useContext, useReducer, useEffect, useCallback } from "react";
 import authApi from "../api/auth";
-import { setStoredAccessToken, getStoredAccessToken } from "../api/axiosInstance";
+import { ACCESS_TOKEN_STORAGE_KEY, setStoredAccessToken, getStoredAccessToken, withSessionLock } from "../api/axiosInstance";
 
 const initialState = {
   user: null,
@@ -17,6 +17,8 @@ function authReducer(state, action) {
         token: action.payload.token,
         isLoading: false,
       };
+    case "SET_TOKEN":
+      return { ...state, token: action.payload };
     case "UPDATE_USER":
       return {
         ...state,
@@ -49,6 +51,10 @@ export function AuthProvider({ children }) {
     let isMounted = true;
 
     const initializeAuth = async () => {
+      if (window.location.pathname === "/oauth/callback") {
+        dispatch({ type: "DONE_LOADING" });
+        return;
+      }
       const existingToken = getStoredAccessToken();
 
       // 1. If we have a stored access token, try getProfile first
@@ -58,7 +64,7 @@ export function AuthProvider({ children }) {
           if (isMounted) {
             dispatch({
               type: "SET_USER",
-              payload: { user: profileRes.data.data, token: existingToken },
+              payload: { user: profileRes.data.data, token: getStoredAccessToken() },
             });
             return;
           }
@@ -103,7 +109,17 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = async (email, password) => {
+  useEffect(() => {
+    const synchronizeSignOut = (event) => {
+      if (event.key !== ACCESS_TOKEN_STORAGE_KEY) return;
+      if (!event.newValue) dispatch({ type: "LOGOUT" });
+      else dispatch({ type: "SET_TOKEN", payload: event.newValue });
+    };
+    window.addEventListener("storage", synchronizeSignOut);
+    return () => window.removeEventListener("storage", synchronizeSignOut);
+  }, []);
+
+  const login = (email, password) => withSessionLock(async () => {
     const response = await authApi.login(email, password);
     const token = response.data?.accessToken || response.data?.token;
     const user = response.data?.data || response.data?.user;
@@ -111,7 +127,7 @@ export function AuthProvider({ children }) {
     setStoredAccessToken(token);
     dispatch({ type: "SET_USER", payload: { user, token } });
     return user;
-  };
+  });
 
   // Called after completing Google OAuth callback flow to commit state
   const setAuthSession = useCallback((user, token) => {
@@ -128,15 +144,12 @@ export function AuthProvider({ children }) {
     dispatch({ type: "UPDATE_USER", payload: updatedUserData });
   };
 
-  const logout = async () => {
-    try {
-      await authApi.logout();
-    } catch {
-      // Backend logout errors handled gracefully
-    } finally {
+  const logout = async (allDevices = false) => {
+    await withSessionLock(async () => {
+      await (allDevices ? authApi.logoutAll() : authApi.logout());
       setStoredAccessToken(null);
-      dispatch({ type: "LOGOUT" });
-    }
+    });
+    dispatch({ type: "LOGOUT" });
   };
 
   return (

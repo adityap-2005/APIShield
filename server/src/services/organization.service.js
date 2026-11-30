@@ -1,8 +1,7 @@
 import mongoose from "mongoose";
 
 import Project from "../models/project.model.js";
-import ApiKey from "../models/apiKey.model.js";
-import ApiUsage from "../models/apiUsage.model.js";
+import { deleteProjectResources } from "../helpers/projectCascade.js";
 import Invitation from "../models/invitation.model.js";
 import AuditLog from "../models/auditLog.model.js";
 import Organization from "../models/organization.model.js";
@@ -230,15 +229,7 @@ class OrganizationService {
 
         try {
 
-            await ApiUsage.deleteMany(
-                { organizationId },
-                { session }
-            );
-
-            await ApiKey.deleteMany(
-                { organizationId },
-                { session }
-            );
+            await deleteProjectResources({ organizationId: organization._id }, session);
 
             await Project.deleteMany(
                 { organizationId },

@@ -166,14 +166,11 @@ export function canManageApiKeys(project) {
 
 /**
  * API Key Viewing
- * Backend: Active project members or org OWNER/ADMIN can view project API keys.
+ * Backend: Active project members can view project API keys.
  */
-export function canViewApiKeys(org, project) {
-  return Boolean(
-    project?.projectRole ||
-    org?.role === ORGANIZATION_ROLES.OWNER ||
-    org?.role === ORGANIZATION_ROLES.ADMIN
-  );
+export function canViewApiKeys(project) {
+  return Boolean(project?.projectRole);
+
 }
 
 /**
@@ -181,6 +178,7 @@ export function canViewApiKeys(org, project) {
  * Backend: Org OWNER/ADMIN or PROJECT_ADMIN on the project.
  */
 export function canManageIntegrations(org, project) {
+  if (!project?.projectRole) return false;
   const isOrgAdmin =
     org?.role === ORGANIZATION_ROLES.OWNER ||
     org?.role === ORGANIZATION_ROLES.ADMIN;
@@ -194,6 +192,7 @@ export function canManageIntegrations(org, project) {
  * Backend: Org OWNER/ADMIN or PROJECT_ADMIN on the project.
  */
 export function canManageUpstreamApis(org, project) {
+  if (!project?.projectRole) return false;
   const isOrgAdmin =
     org?.role === ORGANIZATION_ROLES.OWNER ||
     org?.role === ORGANIZATION_ROLES.ADMIN;

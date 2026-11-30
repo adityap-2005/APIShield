@@ -17,6 +17,7 @@ const gatewayApi = {
     const baseURL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
     return axios({
       method,
+      timeout: 15000,
       url: `${baseURL}/organizations/${organizationId}/projects/${projectId}/gateway/upstream/${upstreamApiId}`,
       params: queryParams,
       data: body,

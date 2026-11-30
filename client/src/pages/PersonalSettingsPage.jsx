@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 /**
  * PersonalSettingsPage.jsx
  *
@@ -10,7 +12,24 @@ import Badge from "../components/Badge";
 import { Settings, Shield, Lock, Moon } from "lucide-react";
 
 export default function PersonalSettingsPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [pending, setPending] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  async function logoutAll() {
+    setPending(true);
+    setLogoutError("");
+    try {
+      await logout(true);
+      navigate("/login", { replace: true });
+    } catch (error) {
+      setLogoutError(error.response?.data?.message || "Could not sign out all devices.");
+    } finally {
+      setPending(false);
+    }
+  }
+
 
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
@@ -50,6 +69,11 @@ export default function PersonalSettingsPage() {
           </div>
         </div>
       </div>
+
+      <button className="btn-secondary" disabled={pending} onClick={logoutAll}>
+        {pending ? "Signing out…" : "Sign out all devices"}
+      </button>
+      {logoutError && <p role="alert">{logoutError}</p>}
 
       {/* Security Section */}
       <div className="card bg-[#161b22] border border-white/10 space-y-4 rounded-xl">

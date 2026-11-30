@@ -9,7 +9,7 @@
  * - Pending Invitations: Personal invitations with Accept/Reject actions
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useOrg } from "../context/OrgContext";
@@ -38,6 +38,9 @@ export default function MyDashboardPage() {
   const { organizations, projects, switchOrg, fetchOrganizations } = useOrg();
   const navigate = useNavigate();
 
+  const pendingInvite = useRef(null);
+  const [pendingInviteId, setPendingInviteId] = useState(null);
+
   const [myInvitations, setMyInvitations] = useState([]);
   const [loadingInvites, setLoadingInvites] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -64,21 +67,33 @@ export default function MyDashboardPage() {
   };
 
   const handleAcceptInvite = async (invitationId) => {
+    if (pendingInvite.current) return;
+    pendingInvite.current = invitationId;
+    setPendingInviteId(invitationId);
     try {
       await invitationsApi.accept(invitationId);
       loadPendingInvitations();
-      fetchOrganizations();
+      await fetchOrganizations();
     } catch (err) {
       alert(err.response?.data?.message || "Failed to accept invitation.");
+    } finally {
+      pendingInvite.current = null;
+      setPendingInviteId(null);
     }
   };
 
   const handleRejectInvite = async (invitationId) => {
+    if (pendingInvite.current) return;
+    pendingInvite.current = invitationId;
+    setPendingInviteId(invitationId);
     try {
       await invitationsApi.reject(invitationId);
       loadPendingInvitations();
     } catch (err) {
       alert(err.response?.data?.message || "Failed to reject invitation.");
+    } finally {
+      pendingInvite.current = null;
+      setPendingInviteId(null);
     }
   };
 
@@ -281,12 +296,14 @@ export default function MyDashboardPage() {
                     </div>
                     <div className="flex items-center justify-end gap-2 pt-1 border-t border-white/5">
                       <button
+                        disabled={Boolean(pendingInviteId) || new Date(inv.expiresAt) <= new Date()}
                         onClick={() => handleAcceptInvite(inv._id)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#10b981] hover:bg-emerald-400 text-black font-semibold text-[11px] transition-colors"
                       >
                         <Check className="w-3 h-3" /> Accept
                       </button>
                       <button
+                        disabled={Boolean(pendingInviteId) || new Date(inv.expiresAt) <= new Date()}
                         onClick={() => handleRejectInvite(inv._id)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-white/10 hover:bg-white/5 text-gray-400 hover:text-white text-[11px] transition-colors"
                       >

@@ -17,29 +17,54 @@ const baseURL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 const axiosInstance = axios.create({
   baseURL,
   withCredentials: true,
+  timeout: 15000,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// In-memory token reference synced with storage/context
-let currentAccessToken = localStorage.getItem("apiShield_token");
+export const ACCESS_TOKEN_STORAGE_KEY = "apiShield_token";
 
-export const setStoredAccessToken = (token) => {
-  currentAccessToken = token;
-  if (token) {
-    localStorage.setItem("apiShield_token", token);
-  } else {
-    localStorage.removeItem("apiShield_token");
-  }
-};
+export function setStoredAccessToken(token) {
+  if (token) localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
+  else localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+}
 
-export const getStoredAccessToken = () => {
-  return currentAccessToken || localStorage.getItem("apiShield_token");
-};
+export function getStoredAccessToken() {
+  return localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+}
 
-// ── Refresh management to prevent race conditions & multiple calls ──────────
+export function withSessionLock(callback) {
+  return navigator.locks ? navigator.locks.request("apiShield:session", callback) : callback();
+}
+
 let refreshPromise = null;
+
+export function refreshSession(rejectedToken) {
+  refreshPromise ??= withSessionLock(async () => {
+    const currentToken = getStoredAccessToken();
+    if (rejectedToken && currentToken !== rejectedToken) {
+      if (currentToken) return { data: { accessToken: currentToken } };
+      throw new Error("Session was signed out.");
+    }
+
+    let response;
+    try {
+      response = await axiosInstance.post("/auth/refresh");
+    } catch (error) {
+      if (error.response?.status !== 409) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      response = await axiosInstance.post("/auth/refresh");
+    }
+    const token = response.data?.accessToken;
+    if (!token) throw new Error("No access token in refresh response.");
+    setStoredAccessToken(token);
+    return response;
+  }).finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
 
 // Auth endpoints where 401 should NOT trigger a refresh loop
 const AUTH_BYPASS_URLS = [
@@ -91,36 +116,10 @@ axiosInstance.interceptors.response.use(
     originalRequest._retry = true;
 
     try {
-      // Use existing refresh promise if already in flight, or create a new one
-      if (!refreshPromise) {
-        refreshPromise = axios
-          .post(
-            `${baseURL}/auth/refresh`,
-            {},
-            {
-              withCredentials: true,
-              headers: { "Content-Type": "application/json" },
-            }
-          )
-          .then((res) => {
-            const newAccessToken =
-              res.data?.accessToken || res.data?.token || res.data?.data?.accessToken;
-            if (!newAccessToken) {
-              throw new Error("No access token in refresh response");
-            }
-            setStoredAccessToken(newAccessToken);
-            return newAccessToken;
-          })
-          .catch((refreshErr) => {
-            setStoredAccessToken(null);
-            throw refreshErr;
-          })
-          .finally(() => {
-            refreshPromise = null;
-          });
-      }
-
-      const newToken = await refreshPromise;
+      const rejectedToken = originalRequest.headers?.Authorization?.replace(/^Bearer /, "");
+      const { data } = await refreshSession(rejectedToken);
+      const newToken = data?.accessToken;
+      if (!newToken) throw new Error("No access token in refresh response");
 
       // Update authorization header for the retried request
       originalRequest.headers = originalRequest.headers || {};
@@ -128,7 +127,9 @@ axiosInstance.interceptors.response.use(
 
       return axiosInstance(originalRequest);
     } catch (refreshError) {
-      // Refresh failed: clear credentials and notify
+      if (refreshError.response?.status !== 401 && getStoredAccessToken()) {
+        return Promise.reject(refreshError);
+      }
       setStoredAccessToken(null);
 
       // Only redirect if currently in a protected path to avoid redirect loops on login/register/landing

@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import authService from "../services/auth.service.js";
 import ApiError from "../utils/ApiError.js";
+import { serializeUser } from "../serializers/user.serializer.js";
 
 const refreshCookieOptions = {
     httpOnly: true,
@@ -8,6 +9,14 @@ const refreshCookieOptions = {
     sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
     path: "/api/v1/auth",
     maxAge: 7 * 24 * 60 * 60 * 1000
+};
+
+// Google's authorization response is a top-level GET navigation.
+const googleStateCookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api/v1/auth/google"
 };
 
 class AuthController {
@@ -103,11 +112,8 @@ class AuthController {
             const state = crypto.randomBytes(32).toString("hex");
 
             res.cookie("googleOAuthState", state, {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "lax",
-                maxAge: 10 * 60 * 1000,
-                path: "/api/v1/auth/google"
+                ...googleStateCookieOptions,
+                maxAge: 10 * 60 * 1000
             });
 
             const authUrl = await authService.getGoogleAuthUrl(state);
@@ -131,11 +137,10 @@ class AuthController {
 
             // Validate OAuth state
             if (
-                !state ||
-                !storedState ||
                 typeof state !== "string" ||
                 typeof storedState !== "string" ||
-                state.length !== storedState.length ||
+                !/^[a-f0-9]{64}$/.test(state) ||
+                !/^[a-f0-9]{64}$/.test(storedState) ||
                 !crypto.timingSafeEqual(
                     Buffer.from(state),
                     Buffer.from(storedState)
@@ -145,12 +150,7 @@ class AuthController {
             }
 
             // Clear temporary state cookie
-            res.clearCookie("googleOAuthState", {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "lax",
-                path: "/api/v1/auth/google"
-            });
+            res.clearCookie("googleOAuthState", googleStateCookieOptions);
 
             if (!code || typeof code !== "string") {
                 throw new ApiError(400, "Google authorization code missing.");
@@ -175,7 +175,7 @@ class AuthController {
         return res.status(200).json({
             success: true,
             message: "Profile fetched successfully",
-            data: req.user
+            data: serializeUser(req.user)
         });
     }
 

@@ -13,7 +13,8 @@ class AnalyticsController {
         const analytics =
             await analyticsService.getAnalytics(
                 organizationId,
-                userId
+                userId,
+                req.query
             );
 
         return res.status(200).json({

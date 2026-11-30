@@ -23,8 +23,8 @@ const analyticsApi = {
   //     topEndpoints: [{ method, endpoint, requests }]
   //   }
   // }
-  getAnalytics: (organizationId) =>
-    axiosInstance.get(`/organizations/${organizationId}/analytics`),
+  getAnalytics: (organizationId, params) =>
+    axiosInstance.get(`/organizations/${organizationId}/analytics`, { params }),
 };
 
 export default analyticsApi;

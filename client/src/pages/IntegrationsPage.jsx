@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import projectsApi from "../api/projects";
@@ -19,9 +19,14 @@ import {
 
 export default function IntegrationsPage() {
   const { activeOrg, activeProject } = useOrg();
+  const [renameTarget, setRenameTarget] = useState(null);
+  const [renameName, setRenameName] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState("");
   const [searchParams] = useSearchParams();
 
   // Project state
+  const integrationRequest = useRef(0);
   const [projects, setProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState(
     searchParams.get("projectId") || activeProject?._id || ""
@@ -69,17 +74,17 @@ export default function IntegrationsPage() {
 
   // Sync selectedProjectId when activeProject changes
   useEffect(() => {
-    if (activeProject?._id && !searchParams.get("projectId")) {
-      setSelectedProjectId(activeProject._id);
-    }
-  }, [activeProject]);
+    setSelectedProjectId(searchParams.get("projectId") || activeProject?._id || "");
+  }, [activeProject, searchParams]);
 
   // Load Integrations when project changes
   useEffect(() => {
+    setIntegrations([]);
     if (selectedProjectId) {
       loadIntegrations(selectedProjectId);
     } else {
-      setIntegrations([]);
+      integrationRequest.current += 1;
+      setLoadingData(false);
     }
   }, [selectedProjectId]);
 
@@ -108,15 +113,16 @@ export default function IntegrationsPage() {
   };
 
   const loadIntegrations = async (projectId) => {
+    const request = ++integrationRequest.current;
     try {
       setLoadingData(true);
       setError("");
       const response = await integrationsApi.getAll(activeOrg._id, projectId);
-      setIntegrations(response.data?.data || []);
+      if (request === integrationRequest.current) setIntegrations(response.data?.data || []);
     } catch {
-      setError("Failed to load integrations for selected project.");
+      if (request === integrationRequest.current) setError("Failed to load integrations for selected project.");
     } finally {
-      setLoadingData(false);
+      if (request === integrationRequest.current) setLoadingData(false);
     }
   };
 
@@ -145,7 +151,7 @@ export default function IntegrationsPage() {
       setCreateError("Upstream target base URL is required.");
       return;
     }
-    if (newAuthType === "API_KEY_HEADER" && !newAuthKeyName.trim()) {
+    if (["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) && !newAuthKeyName.trim()) {
       setCreateError("Authentication key name is required for API key authentication.");
       return;
     }
@@ -169,7 +175,7 @@ export default function IntegrationsPage() {
         path: cleanPath,
         authentication: {
           type: newAuthType,
-          keyName: newAuthType === "API_KEY_HEADER" ? (newAuthKeyName.trim() || "x-api-key") : undefined,
+          keyName: ["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) ? (newAuthKeyName.trim() || "x-api-key") : undefined,
         },
         upstreamCredential: newCredential.trim() || undefined,
       };
@@ -194,6 +200,29 @@ export default function IntegrationsPage() {
     setNewAuthKeyName("");
     setNewCredential("");
   };
+
+  function openRename(integration) {
+    setRenameTarget({ orgId: activeOrg._id, projectId: selectedProjectId, id: integration._id });
+    setRenameName(integration.name);
+    setRenameError("");
+  }
+
+  async function renameIntegration(event) {
+    event.preventDefault();
+    if (!renameTarget || !renameName.trim()) return;
+    setRenaming(true);
+    setRenameError("");
+    const { orgId, projectId, id } = renameTarget;
+    try {
+      await integrationsApi.update(orgId, projectId, id, { name: renameName.trim() });
+      setRenameTarget(null);
+      await loadIntegrations(projectId);
+    } catch (error) {
+      setRenameError(error.response?.data?.message || "Failed to rename integration.");
+    } finally {
+      setRenaming(false);
+    }
+  }
 
   const handleToggleStatus = (integ) => {
     const isCurrentlyActive = integ.status === "ACTIVE";
@@ -224,7 +253,7 @@ export default function IntegrationsPage() {
     return <LoadingSpinner message="Loading workspace projects..." />;
   }
 
-  const currentProject = projects.find((p) => p._id === selectedProjectId) || activeProject;
+  const currentProject = projects.find((p) => p._id === selectedProjectId);
   const canManage = canManageIntegrations(activeOrg, currentProject);
 
   return (
@@ -354,7 +383,9 @@ export default function IntegrationsPage() {
                     </div>
 
                     {canManage && (
-                      <button
+                      <>
+                        <button type="button" className="btn-secondary" onClick={() => openRename(item)}>Rename</button>
+                        <button
                         onClick={() => handleToggleStatus(item)}
                         className="p-1.5 rounded-md hover:bg-white/10 text-gray-400 hover:text-white border border-white/10 transition-colors"
                         title={isActive ? "Disable Integration" : "Enable Integration"}
@@ -362,6 +393,7 @@ export default function IntegrationsPage() {
                       >
                         <Settings className="w-3.5 h-3.5" />
                       </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -438,6 +470,7 @@ export default function IntegrationsPage() {
                       {canManage && (
                         <td className="px-4 py-3.5 text-right">
                           <div className="flex items-center justify-end gap-2">
+                            <button type="button" className="btn-secondary" onClick={() => openRename(item)}>Rename</button>
                             <button
                               onClick={() => handleToggleStatus(item)}
                               className="p-1.5 rounded-md hover:bg-white/10 text-gray-400 hover:text-white border border-white/5 transition-colors"
@@ -538,11 +571,12 @@ export default function IntegrationsPage() {
                 >
                   <option value="NONE">None (Public API)</option>
                   <option value="API_KEY_HEADER">API Key Header</option>
-                  <option value="BEARER">Bearer Token</option>
+                  <option value="API_KEY_QUERY">API Key Query</option>
+                  <option value="BEARER_TOKEN">Bearer Token</option>
                 </select>
               </div>
 
-              {newAuthType === "API_KEY_HEADER" && (
+              {["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) && (
                 <div>
                   <label className="label">Header Name *</label>
                   <input
@@ -593,6 +627,14 @@ export default function IntegrationsPage() {
       </Modal>
 
       {/* ── CONFIRMATION MODAL ────────────────────────────────────────────── */}
+      <Modal isOpen={Boolean(renameTarget && renameTarget.projectId === selectedProjectId)} onClose={() => !renaming && setRenameTarget(null)} title="Rename integration">
+        <form onSubmit={renameIntegration} className="space-y-3">
+          <label className="block">Name<input className="input" required value={renameName} onChange={(event) => setRenameName(event.target.value)} /></label>
+          {renameError && <p role="alert">{renameError}</p>}
+          <button className="btn-primary" type="submit" disabled={renaming || !renameName.trim()}>Save integration</button>
+        </form>
+      </Modal>
+
       <ConfirmModal
         isOpen={confirmState.isOpen}
         onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}

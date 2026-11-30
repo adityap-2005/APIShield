@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 
+import trustedOrigins from "./config/origins.js";
 import errorHandler from "./middleware/error.middleware.js";
 
 import authRoutes from "./routes/auth.routes.js";
@@ -12,13 +13,20 @@ import auditLogRoutes from "./routes/auditLog.routes.js";
 import analyticsRouter from "./routes/analytics.routes.js";
 import integrationRoutes from "./routes/integration.routes.js";
 import upstreamApiRoutes from "./routes/upstreamApi.routes.js";
+import environmentRoutes from "./routes/environment.routes.js";
 import gatewayRoutes from "./routes/gateway.routes.js";
 
 const app = express();
 
 app.use(
     cors({
-        origin: "https://apishield-app.vercel.app",
+        origin: (origin, callback) => {
+            if (!origin || trustedOrigins.has(origin)) {
+                return callback(null, true);
+            }
+
+            return callback(null, false);
+        },
         credentials: true,
         methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowedHeaders: [
@@ -37,7 +45,18 @@ app.get("/", (req, res) => {
 });
 
 app.use((req, res, next) => {
-    console.log(`${req.method} ${req.url}`);
+    const startTime = Date.now();
+    const method = req.method;
+    const path = req.path;
+
+    res.on("finish", () => {
+        const duration = Date.now() - startTime;
+
+        console.log(
+            `${method} ${path} ${res.statusCode} - ${duration}ms`
+        );
+    });
+
     next();
 });
 
@@ -85,6 +104,8 @@ app.use(
     "/api/v1",
     gatewayRoutes
 );
+
+ app.use("/api/v1", environmentRoutes);
 
 app.use(errorHandler);
 

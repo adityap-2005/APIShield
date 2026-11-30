@@ -111,7 +111,7 @@ console.log(payload.data);`;
         </div>
         {api.description && <p className="text-gray-400 leading-relaxed">{api.description}</p>}
         <p className="text-gray-400 leading-relaxed text-[11px]">
-          Requests to this gateway endpoint are verified for rate-limiting, usage metering, and security before being forwarded to your upstream target.
+          Requests to this gateway endpoint are verified for API key access and recorded for usage metering before being forwarded to your upstream target.
         </p>
       </div>
 
@@ -257,7 +257,23 @@ export default function UpstreamApisPage() {
   // Add Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedIntegrationId, setSelectedIntegrationId] = useState("");
+  const [environments, setEnvironments] = useState([]);
+  const [environmentId, setEnvironmentId] = useState("");
   const [apiName, setApiName] = useState("");
+  useEffect(() => {
+    setEnvironments([]);
+    setEnvironmentId("");
+    if (!showAddModal || !activeOrg?._id || !activeProject?._id || !integrations.some((item) => item._id === selectedIntegrationId)) return;
+    let current = true;
+    integrationsApi.getEnvironments(activeOrg._id, activeProject._id, selectedIntegrationId)
+      .then(({ data }) => {
+        if (current) setEnvironments(data.data.filter((item) => item.status === "ACTIVE"));
+      })
+      .catch(() => {
+        if (current) setEnvironments([]);
+      });
+    return () => { current = false; };
+  }, [showAddModal, activeOrg?._id, activeProject?._id, selectedIntegrationId, integrations]);
   const [baseUrl, setBaseUrl] = useState("");
   const [path, setPath] = useState("");
   const [authType, setAuthType] = useState("NONE");
@@ -302,6 +318,7 @@ export default function UpstreamApisPage() {
   const [editingApi, setEditingApi] = useState(null);
   const [editName, setEditName] = useState("");
   const [editBaseUrl, setEditBaseUrl] = useState("");
+  const [editCredential, setEditCredential] = useState("");
   const [editPath, setEditPath] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState("");
@@ -408,6 +425,7 @@ export default function UpstreamApisPage() {
           targetIntegId,
           {
             name: apiName.trim(),
+            ...(environmentId && { environmentId }),
             baseUrl: baseUrl.trim(),
             path: cleanPath,
             upstreamCredential: credential.trim() || undefined,
@@ -432,7 +450,8 @@ export default function UpstreamApisPage() {
     const integ = integrations.find((i) => i._id === api.integrationId);
     if (integ) switchIntegration(integ);
     switchUpstreamApi(api);
-    navigate("/test-api");
+    const query = new URLSearchParams({ projectId: activeProject._id, upstreamApiId: api._id, integrationId: api.integrationId });
+    navigate(`/org/${activeOrg._id}/test-api?${query}`);
   };
 
   const refreshApis = async () => {
@@ -511,6 +530,7 @@ export default function UpstreamApisPage() {
     setEditName(api.name || "");
     setEditBaseUrl(api.baseUrl || "");
     setEditPath(api.path || "/");
+    setEditCredential("");
     setEditError("");
   };
 
@@ -537,6 +557,7 @@ export default function UpstreamApisPage() {
           name: editName.trim(),
           baseUrl: editBaseUrl.trim(),
           path: cleanEditPath,
+          ...(editCredential.trim() ? { upstreamCredential: editCredential.trim() } : {}),
         }
       );
       await refreshApis();
@@ -550,7 +571,7 @@ export default function UpstreamApisPage() {
   };
 
   const handleToggleApiStatus = (api) => {
-    const isActive = api.status !== "DISABLED";
+    const isActive = api.status === "ACTIVE";
     setMenuState(null);
     setConfirmState({
       isOpen: true,
@@ -567,7 +588,7 @@ export default function UpstreamApisPage() {
             activeProject._id,
             api.integrationId,
             api._id,
-            { status: isActive ? "DISABLED" : "ACTIVE" }
+            { status: isActive ? "REVOKED" : "ACTIVE" }
           );
           await refreshApis();
           setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
@@ -685,7 +706,7 @@ export default function UpstreamApisPage() {
           {/* Mobile Card List View (< 640px) */}
           <div className="sm:hidden divide-y divide-white/5">
             {allUpstreamApis.map((api) => {
-              const isActive = api.status !== "DISABLED";
+              const isActive = api.status === "ACTIVE";
               return (
                 <div key={api._id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -761,7 +782,7 @@ export default function UpstreamApisPage() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {allUpstreamApis.map((api) => {
-                  const isActive = api.status !== "DISABLED";
+                  const isActive = api.status === "ACTIVE";
 
                   return (
                     <tr key={api._id} className="hover:bg-white/[0.02] transition-colors">
@@ -879,7 +900,7 @@ export default function UpstreamApisPage() {
                 onClick={() => handleToggleApiStatus(menuState.api)}
                 className="w-full px-3.5 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2 transition-colors"
               >
-                <span>{menuState.api.status !== "DISABLED" ? "Disable" : "Enable"}</span>
+                <span>{menuState.api.status === "ACTIVE" ? "Disable" : "Enable"}</span>
               </button>
               <button
                 onClick={() => handleDeleteApi(menuState.api)}
@@ -922,6 +943,14 @@ export default function UpstreamApisPage() {
             </div>
           )}
 
+          {environments.length > 0 && (
+            <label className="block">Environment
+              <select className="input" value={environmentId} onChange={(event) => setEnvironmentId(event.target.value)}>
+                <option value="">Project-wide</option>
+                {environments.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+              </select>
+            </label>
+          )}
           <div>
             <label className="label">API Name *</label>
             <input
@@ -969,13 +998,14 @@ export default function UpstreamApisPage() {
             >
               <option value="NONE">None (Public API)</option>
               <option value="API_KEY_HEADER">API Key Header</option>
-              <option value="BEARER">Bearer Token</option>
+              <option value="API_KEY_QUERY">API Key Query</option>
+                  <option value="BEARER_TOKEN">Bearer Token</option>
             </select>
           </div>
 
           {authType !== "NONE" && (
             <>
-              {authType === "API_KEY_HEADER" && (
+              {["API_KEY_HEADER", "API_KEY_QUERY"].includes(authType) && (
                 <div>
                   <label className="label">Authentication Key Name *</label>
                   <input
@@ -1068,6 +1098,12 @@ export default function UpstreamApisPage() {
               />
             </div>
           </div>
+
+          {editingApi?.authentication?.type && editingApi.authentication.type !== "NONE" && (
+            <label className="block">Replacement credential
+              <input type="password" autoComplete="new-password" className="input" value={editCredential} onChange={(e) => setEditCredential(e.target.value)} placeholder="Leave blank to keep the current credential" />
+            </label>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
             <button
