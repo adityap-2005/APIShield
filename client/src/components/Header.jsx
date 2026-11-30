@@ -68,7 +68,7 @@ export default function Header({ onMobileMenuToggle }) {
   return (
     <header className="h-14 bg-[#0a0d14] border-b border-white/10 px-3 sm:px-5 flex items-center justify-between shrink-0 sticky top-0 z-30 select-none">
       {/* Left Area: Mobile Hamburger + Context Bar */}
-      <div className="flex items-center gap-1 sm:gap-1.5 py-1 min-w-0 overflow-hidden">
+      <div className="flex items-center gap-1 sm:gap-1.5 py-1 min-w-0">
         {/* Mobile Hamburger Toggle */}
         <button
           onClick={onMobileMenuToggle}
@@ -79,7 +79,7 @@ export default function Header({ onMobileMenuToggle }) {
         </button>
 
         {/* Organization Selector (Always visible) */}
-        <div className="shrink-0">
+        <div className="min-w-0">
           <OrgSelector />
         </div>
 
@@ -87,7 +87,7 @@ export default function Header({ onMobileMenuToggle }) {
         {showProject && (
           <>
             <span className="text-white/20 font-light text-sm select-none px-0.5 shrink-0">/</span>
-            <div className="shrink-0">
+            <div className="min-w-0">
               <ProjectSelector />
             </div>
           </>
@@ -96,8 +96,8 @@ export default function Header({ onMobileMenuToggle }) {
         {/* Integration Selector */}
         {showIntegration && (
           <>
-            <span className="text-white/20 font-light text-sm select-none px-0.5 shrink-0 hidden sm:inline-block">/</span>
-            <div className="shrink-0 hidden sm:block">
+            <span className="text-white/20 font-light text-sm select-none px-0.5 shrink-0">/</span>
+            <div className="min-w-0">
               <IntegrationSelector />
             </div>
           </>

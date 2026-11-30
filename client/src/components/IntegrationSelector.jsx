@@ -5,13 +5,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronsUpDown, Check, Blocks, Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 
 export default function IntegrationSelector() {
   const { integrations, activeIntegration, switchIntegration, activeOrg } = useOrg();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -36,23 +38,35 @@ export default function IntegrationSelector() {
   const currentInteg = integrations.find((i) => i._id === activeIntegration?._id) || integrations[0];
   const integName = currentInteg?.name || activeIntegration?.name || "Select Integration";
 
+  const handleSelect = (integration) => {
+    switchIntegration(integration);
+    setIsOpen(false);
+    const params = new URLSearchParams(search);
+    if (params.has("upstreamApiId")) {
+      params.delete("upstreamApiId");
+      params.delete("integrationId");
+      navigate({ pathname, search: params.toString() });
+    }
+  };
+
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="sm:relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen((open) => !open)}
-        className="flex items-center gap-2 px-2 py-1 rounded-md text-sm font-medium text-gray-200 hover:text-white hover:bg-white/5 transition-all focus:outline-none"
+        className="flex w-full min-w-0 items-center gap-1 px-1 py-1 sm:gap-2 sm:px-2 rounded-md text-sm font-medium text-gray-200 hover:text-white hover:bg-white/5 transition-all focus:outline-none"
         aria-label="Select integration"
+          aria-expanded={isOpen}
         title={integName}
       >
         <Blocks className="w-4 h-4 text-emerald-400 shrink-0" />
-        <span className="truncate max-w-[110px] sm:max-w-[140px] text-white">
+        <span className="min-w-0 truncate max-w-[110px] sm:max-w-[140px] text-white">
           {integName}
         </span>
         <ChevronsUpDown className="w-3.5 h-3.5 text-gray-400 shrink-0 ml-0.5" />
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 mt-2 w-64 bg-[#161b22] border border-white/10 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+        <div className="absolute inset-x-3 top-full mt-2 sm:inset-x-auto sm:right-0 sm:w-64 bg-[#161b22] border border-white/10 rounded-xl shadow-2xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
           <div className="px-3 py-2 text-[10px] font-mono font-semibold text-gray-400 uppercase tracking-wider border-b border-white/5 flex items-center justify-between">
             <span>Integrations</span>
           </div>
@@ -68,10 +82,7 @@ export default function IntegrationSelector() {
                 return (
                   <button
                     key={integ._id}
-                    onClick={() => {
-                      switchIntegration(integ);
-                      setIsOpen(false);
-                    }}
+                      onClick={() => handleSelect(integ)}
                     className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-white/5 transition-colors ${
                       isSelected ? "text-emerald-400 font-semibold bg-emerald-950/30" : "text-gray-300"
                     }`}

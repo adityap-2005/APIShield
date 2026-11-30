@@ -174,20 +174,16 @@ export function OrgProvider({ children }) {
   };
 
   const switchProject = async (project) => {
-    hierarchyRequest.current += 1;
+    clearHierarchyResources();
     if (!project) {
       setActiveProject(null);
       localStorage.removeItem("apiShield_activeProjectId");
-      clearHierarchyResources();
       return;
     }
     setActiveProject(project);
     localStorage.setItem("apiShield_activeProjectId", project._id);
     localStorage.removeItem("apiShield_activeIntegrationId");
     localStorage.removeItem("apiShield_activeUpstreamApiId");
-    setActiveIntegration(null);
-    setUpstreamApis([]);
-    setActiveUpstreamApi(null);
     if (activeOrg?._id) {
       await fetchHierarchyResources(activeOrg._id, project._id);
     }

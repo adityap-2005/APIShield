@@ -1,5 +1,5 @@
 const projectDetail = /^(.*\/projects\/)[^/]+\/?$/;
-const projectQueryPages = /\/(?:api-keys|integrations)\/?$/;
+const projectQueryPages = /\/(?:api-keys|integrations|upstream-apis)\/?$/;
 const testPages = /\/(?:test-api|upstream-apis\/test)\/?$/;
 
 export function organizationDestination(pathname, organizationId) {
