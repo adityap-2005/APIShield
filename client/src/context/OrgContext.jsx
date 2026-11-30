@@ -16,6 +16,7 @@ export function OrgProvider({ children }) {
 
   // Hierarchy resources: Integration -> Upstream API
   const [integrations, setIntegrations] = useState([]);
+  const [hierarchyStatus, setHierarchyStatus] = useState("idle");
   const [activeIntegration, setActiveIntegration] = useState(null);
   const [upstreamApis, setUpstreamApis] = useState([]);
   const [activeUpstreamApi, setActiveUpstreamApi] = useState(null);
@@ -25,6 +26,7 @@ export function OrgProvider({ children }) {
 
   const clearHierarchyResources = () => {
     hierarchyRequest.current += 1;
+    setHierarchyStatus("idle");
     setIntegrations([]);
     setActiveIntegration(null);
     setUpstreamApis([]);
@@ -57,6 +59,7 @@ export function OrgProvider({ children }) {
         localStorage.getItem("apiShield_activeProjectId") !== projectId) return;
     hierarchyRequest.current += 1;
     setIntegrations(integrationList);
+    setHierarchyStatus("ready");
 
     // Restore or select active integration
     const savedIntegId = localStorage.getItem("apiShield_activeIntegrationId");
@@ -74,19 +77,22 @@ export function OrgProvider({ children }) {
   };
 
   const fetchHierarchyResources = async (organizationId, projectId) => {
-    const request = ++hierarchyRequest.current;
     if (!organizationId || !projectId) {
       clearHierarchyResources();
       return;
     }
+    if (localStorage.getItem("apiShield_activeOrgId") !== organizationId ||
+        localStorage.getItem("apiShield_activeProjectId") !== projectId) return;
 
+    const request = ++hierarchyRequest.current;
+    setHierarchyStatus("loading");
     try {
       const response = await integrationsApi.getAll(organizationId, projectId);
       if (request !== hierarchyRequest.current) return;
       const integrationList = response.data?.data || [];
       publishHierarchyResources(organizationId, projectId, integrationList);
     } catch {
-      if (request === hierarchyRequest.current) clearHierarchyResources();
+      if (request === hierarchyRequest.current) setHierarchyStatus("error");
     }
   };
 
@@ -297,6 +303,7 @@ export function OrgProvider({ children }) {
         removeProject,
         // Compatibility stubs
         integrations,
+        hierarchyStatus,
         activeIntegration,
         switchIntegration,
         upstreamApis,

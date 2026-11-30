@@ -247,6 +247,7 @@ export default function UpstreamApisPage() {
     activeOrg,
     activeProject,
     integrations,
+    hierarchyStatus,
     activeIntegration,
     switchUpstreamApi,
     switchIntegration,
@@ -259,6 +260,7 @@ export default function UpstreamApisPage() {
   // Add Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedIntegrationId, setSelectedIntegrationId] = useState("");
+  const [newIntegrationName, setNewIntegrationName] = useState("");
   const [apiName, setApiName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [path, setPath] = useState("");
@@ -350,6 +352,7 @@ export default function UpstreamApisPage() {
 
   const handleOpenAddModal = () => {
     setSelectedIntegrationId(activeIntegration?._id || (integrations.length > 0 ? integrations[0]._id : ""));
+    setNewIntegrationName("");
     setApiName("");
     setBaseUrl("");
     setPath("");
@@ -386,15 +389,13 @@ export default function UpstreamApisPage() {
       setSubmitting(true);
       setModalError("");
 
-      let targetIntegId = selectedIntegrationId;
-      if (!targetIntegId && integrations.length > 0) {
-        targetIntegId = integrations[0]._id;
-      }
-
-      if (!targetIntegId) {
-        // Create an integration first if none exists
+      if (integrations.length === 0) {
+        if (!newIntegrationName.trim()) {
+          setModalError("Enter a name for the new integration.");
+          return;
+        }
         await integrationsApi.create(activeOrg._id, activeProject._id, {
-          name: `${apiName.trim()} Integration`,
+          name: newIntegrationName.trim(),
           upstreamApiName: apiName.trim(),
           baseUrl: baseUrl.trim(),
           path: cleanPath,
@@ -408,7 +409,7 @@ export default function UpstreamApisPage() {
         await upstreamApisApi.create(
           activeOrg._id,
           activeProject._id,
-          targetIntegId,
+          selectedIntegrationId,
           {
             name: apiName.trim(),
             baseUrl: baseUrl.trim(),
@@ -612,7 +613,7 @@ export default function UpstreamApisPage() {
     });
   };
 
-  const canManage = canManageUpstreamApis(activeOrg, activeProject);
+  const canManage = hierarchyStatus === "ready" && canManageUpstreamApis(activeOrg, activeProject);
 
   const listPagination = useListPagination(allUpstreamApis, JSON.stringify([activeOrg?._id, activeProject?._id, activeIntegration?._id, searchQuery]));
 
@@ -670,14 +671,23 @@ export default function UpstreamApisPage() {
       </div>
 
       {/* ── APIS TABLE & MOBILE CARDS ───────────────────────────────────────── */}
-      {allUpstreamApis.length === 0 ? (
+      {!activeProject ? (
+        <p role="status" className="text-sm text-gray-400">Select a project or create one from the project menu to view upstream APIs.</p>
+      ) : hierarchyStatus === "error" ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-300">
+          <span>Couldn’t load upstream APIs.</span>
+          <button type="button" className="btn-secondary" onClick={() => fetchHierarchyResources(activeOrg._id, activeProject._id)}>Retry</button>
+        </div>
+      ) : hierarchyStatus !== "ready" ? (
+        <p role="status" className="text-sm text-gray-400">Loading upstream APIs…</p>
+      ) : allUpstreamApis.length === 0 ? (
         <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
           <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4">
             <Server className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-bold text-white mb-1">No Upstream APIs Found</h3>
+          <h3 className="text-sm font-bold text-white mb-1">{searchQuery.trim() ? "No matching upstream APIs" : "No upstream APIs yet"}</h3>
           <p className="text-xs text-gray-400 max-w-md mx-auto mb-6">
-            Configure an upstream target API to route gateway requests, enforce rate limits, and inject credentials.
+            {searchQuery.trim() ? "Try a different search or clear the filter." : "Add an upstream API to send gateway requests to a backend service."}
           </p>
           {canManage && (
             <button
@@ -905,19 +915,20 @@ export default function UpstreamApisPage() {
       <Modal
         isOpen={showAddModal}
         onClose={() => setShowAddModal(false)}
-        title="Add Upstream API"
+        title={integrations.length === 0 ? "Create integration and add upstream API" : "Add Upstream API"}
       >
         <form onSubmit={handleCreateUpstreamApi} className="space-y-4">
           {modalError && (
-            <div className="p-3 bg-red-950/60 border border-red-800/60 rounded-xl text-red-300 text-xs">
+            <div role="alert" className="p-3 bg-red-950/60 border border-red-800/60 rounded-xl text-red-300 text-xs">
               {modalError}
             </div>
           )}
 
-          {integrations.length > 0 && (
+          {integrations.length > 0 ? (
             <div>
-              <label className="label">Integration Provider</label>
+              <label htmlFor="upstream-parent-integration" className="label">Parent integration</label>
               <select
+                id="upstream-parent-integration"
                 value={selectedIntegrationId}
                 onChange={(e) => setSelectedIntegrationId(e.target.value)}
                 className="input"
@@ -928,6 +939,12 @@ export default function UpstreamApisPage() {
                   </option>
                 ))}
               </select>
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="upstream-new-integration" className="label">New integration name *</label>
+              <input id="upstream-new-integration" className="input" value={newIntegrationName} onChange={(event) => setNewIntegrationName(event.target.value)} required />
+              <p className="mt-1 text-xs text-gray-400">The upstream API will be added to this new integration.</p>
             </div>
           )}
 
@@ -1026,7 +1043,7 @@ export default function UpstreamApisPage() {
               className="btn-primary text-xs"
               disabled={submitting}
             >
-              {submitting ? "Adding..." : "Add Upstream API"}
+              {submitting ? "Saving…" : integrations.length === 0 ? "Create integration and add API" : "Add Upstream API"}
             </button>
           </div>
         </form>

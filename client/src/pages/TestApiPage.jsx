@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
-import apiKeysApi from "../api/apiKeys";
 import upstreamApisApi from "../api/upstreamApis";
 import gatewayApi from "../api/gateway";
 import {
@@ -69,9 +68,7 @@ export default function TestApiPage() {
   // Request Body - start clean
   const [requestBody, setRequestBody] = useState("");
 
-  // API Key context switcher
-  const [availableKeys, setAvailableKeys] = useState([]);
-  const [selectedKeyId, setSelectedKeyId] = useState("");
+  // Gateway credential
   const [customApiKey, setCustomApiKey] = useState("");
 
   // Response Panel State - starts as null (clear empty state before first request)
@@ -82,34 +79,9 @@ export default function TestApiPage() {
   const [copiedResponse, setCopiedResponse] = useState(false);
   const [copiedCurl, setCopiedCurl] = useState(false);
   const [apiDropdownOpen, setApiDropdownOpen] = useState(false);
-  const [keyDropdownOpen, setKeyDropdownOpen] = useState(false);
 
-  // Load project API keys for key switcher
   useEffect(() => {
-    setAvailableKeys([]);
-    setSelectedKeyId("");
     setCustomApiKey("");
-    if (!orgId || !projectId) return;
-    let isMounted = true;
-
-    async function loadKeys() {
-      try {
-        const res = await apiKeysApi.getAll(orgId, projectId);
-        if (isMounted) {
-          const keys = res.data?.data || [];
-          setAvailableKeys(keys);
-          setSelectedKeyId(keys[0]?._id || "");
-        }
-      } catch {
-        // Safe fallback when keys are restricted
-      }
-    }
-
-    loadKeys();
-
-    return () => {
-      isMounted = false;
-    };
   }, [orgId, projectId]);
 
   // Manage Query Params
@@ -130,8 +102,7 @@ export default function TestApiPage() {
     setQueryParams((prev) => prev.filter((item) => item.id !== id));
   };
 
-  // Selected API Key label & effective key
-  const selectedKey = availableKeys.find((k) => k._id === selectedKeyId);
+  // Gateway requires the full key secret
   const effectiveApiKey = customApiKey.trim();
 
   // Generated cURL Command
@@ -549,78 +520,27 @@ export default function TestApiPage() {
             </div>
           )}
 
-          {/* Context-Aware API Key Switcher Section */}
           <div className="pt-3 border-t border-white/10 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-gray-300 flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
-                Gateway Authorization (x-api-key)
-              </span>
-              <span className="text-[10px] text-gray-500 font-mono">
-                {availableKeys.length} available
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setKeyDropdownOpen(!keyDropdownOpen)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-[#090d16] border border-white/10 text-xs font-mono text-gray-300 hover:border-white/20 transition-colors text-left"
-                >
-                  <span className="truncate">
-                    {selectedKey
-                      ? `${selectedKey.name} (•••${selectedKey.publicKeyId?.slice(-4) || "key"})`
-                      : availableKeys.length > 0
-                      ? "Select Project Key"
-                      : "No Project Keys"}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 text-gray-500 shrink-0 ml-1" />
-                </button>
-
-                {keyDropdownOpen && (
-                  <div className="absolute left-0 mt-1 w-full bg-[#131826] border border-white/10 rounded-xl shadow-2xl py-1 z-30 max-h-48 overflow-y-auto">
-                    <div className="px-3 py-1.5 text-[10px] font-mono text-gray-400 uppercase tracking-wider border-b border-white/5">
-                      Project Keys (Masked)
-                    </div>
-                    {availableKeys.length === 0 ? (
-                      <div className="px-3 py-2 text-xs text-gray-500 italic">
-                        No keys in this project
-                      </div>
-                    ) : (
-                      availableKeys.map((k) => (
-                        <button
-                          key={k._id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedKeyId(k._id);
-                            setKeyDropdownOpen(false);
-                          }}
-                          className={`w-full text-left px-3 py-2 text-xs font-mono flex items-center justify-between hover:bg-white/5 ${
-                            selectedKeyId === k._id ? "text-emerald-400 bg-emerald-950/20" : "text-gray-300"
-                          }`}
-                        >
-                          <span className="truncate">{k.name}</span>
-                          <span className="text-[10px] text-gray-500 ml-2">
-                            •••{k.publicKeyId?.slice(-4) || "key"}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <input
-                type="password"
-                value={customApiKey}
-                onChange={(e) => setCustomApiKey(e.target.value)}
-                placeholder="Or paste custom x-api-key"
-                className="w-full bg-[#090d16] text-gray-200 font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 placeholder-gray-600 transition-colors"
-              />
-            </div>
-            <p className="text-[10px] text-gray-500 leading-tight">
-              Showing keys available to current authorized context. Secrets are never exposed in plaintext.
+            <label htmlFor="gateway-api-key" className="flex items-center gap-1.5 text-xs font-medium text-gray-300">
+              <KeyRound className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              API key (required)
+            </label>
+            <input
+              id="gateway-api-key"
+              type="password"
+              autoComplete="off"
+              value={customApiKey}
+              onChange={(event) => setCustomApiKey(event.target.value)}
+              placeholder="Paste the full project API key"
+              aria-describedby="gateway-api-key-help"
+              required
+              className="input font-mono"
+            />
+            <p id="gateway-api-key-help" className="text-xs text-gray-400">
+              Copy the full secret when you generate or rotate a key.
+              {orgId && projectId && (
+                <>{" "}<Link className="text-emerald-400 underline" to={`/org/${orgId}/api-keys?projectId=${encodeURIComponent(projectId)}`}>Manage project API keys</Link></>
+              )}
             </p>
           </div>
 
@@ -629,7 +549,7 @@ export default function TestApiPage() {
             <button
               type="button"
               onClick={handleSendRequest}
-              disabled={loading}
+              disabled={loading || !effectiveApiKey}
               className="w-full sm:w-auto bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-5 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/40 hover:shadow-emerald-950/60 transition-all disabled:opacity-60 cursor-pointer"
             >
               {loading ? (

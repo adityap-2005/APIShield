@@ -244,14 +244,15 @@ export default function ProjectsPage() {
         <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Project">
           <form onSubmit={handleCreateProject} className="space-y-4">
             {modalError && (
-              <div className="p-3 bg-rose-950/60 border border-rose-800/60 rounded-md text-rose-300 text-xs">
+              <div role="alert" className="p-3 bg-rose-950/60 border border-rose-800/60 rounded-md text-rose-300 text-xs">
                 {modalError}
               </div>
             )}
 
             <div>
-              <label className="text-xs font-medium text-gray-300 block mb-1">Project Name *</label>
+              <label htmlFor="page-project-name" className="text-xs font-medium text-gray-300 block mb-1">Project Name *</label>
               <input
+                id="page-project-name"
                 type="text"
                 className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
                 placeholder="e.g. Backend Platform"
@@ -263,8 +264,9 @@ export default function ProjectsPage() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-gray-300 block mb-1">Description</label>
+              <label htmlFor="page-project-description" className="text-xs font-medium text-gray-300 block mb-1">Description</label>
               <textarea
+                id="page-project-description"
                 className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg p-3 focus:outline-none focus:border-emerald-500"
                 placeholder="Brief summary of services grouped in this project"
                 value={description}

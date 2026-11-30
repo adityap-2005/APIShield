@@ -5,12 +5,16 @@
  */
 
 import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Modal from "./Modal";
 import projectsApi from "../api/projects";
 import { useOrg } from "../context/OrgContext";
+import { projectDestination } from "../utils/workspaceNavigation";
 
 export default function CreateProjectModal({ isOpen, onClose }) {
   const { activeOrg, addProject } = useOrg();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
@@ -40,6 +44,8 @@ export default function CreateProjectModal({ isOpen, onClose }) {
       const newProject = response.data?.data;
       if (newProject) {
         addProject(newProject);
+        const destination = projectDestination(pathname, search, newProject._id);
+        if (destination) navigate(destination);
       }
       setName("");
       setDescription("");
@@ -55,14 +61,15 @@ export default function CreateProjectModal({ isOpen, onClose }) {
     <Modal isOpen={isOpen} onClose={onClose} title="Create New Project">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="p-3 bg-red-950/60 border border-red-800/60 rounded-md text-red-300 text-xs">
+          <div role="alert" className="p-3 bg-red-950/60 border border-red-800/60 rounded-md text-red-300 text-xs">
             {error}
           </div>
         )}
 
         <div>
-          <label className="label">Project Name *</label>
+          <label htmlFor="header-project-name" className="label">Project Name *</label>
           <input
+            id="header-project-name"
             type="text"
             className="input"
             placeholder="e.g. Production API Gateway"
@@ -75,8 +82,9 @@ export default function CreateProjectModal({ isOpen, onClose }) {
         </div>
 
         <div>
-          <label className="label">Description (Optional)</label>
+          <label htmlFor="header-project-description" className="label">Description (Optional)</label>
           <textarea
+            id="header-project-description"
             className="input resize-none h-20"
             placeholder="Brief description of this project"
             value={description}
