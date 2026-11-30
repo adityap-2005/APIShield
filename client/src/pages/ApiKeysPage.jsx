@@ -1,6 +1,5 @@
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
-import integrationsApi from "../api/integrations";
 /**
  * ApiKeysPage.jsx
  *
@@ -54,8 +53,6 @@ export default function ApiKeysPage() {
   const [copiedSecret, setCopiedSecret] = useState(false);
 
   // Form State
-  const [keyEnvironments, setKeyEnvironments] = useState([]);
-  const [keyEnvironmentId, setKeyEnvironmentId] = useState("");
   const [keyName, setKeyName] = useState("");
   const [keyDescription, setKeyDescription] = useState("");
   const [expirationPreset, setExpirationPreset] = useState("NEVER");
@@ -96,30 +93,6 @@ export default function ApiKeysPage() {
     setSelectedKeyDetails(null);
     setConfirmState((prev) => ({ ...prev, isOpen: false }));
   }, [selectedProjectId]);
-
-  useEffect(() => {
-    setKeyEnvironments([]);
-    setKeyEnvironmentId("");
-    const orgId = activeOrg?._id;
-    if (!showGenerateModal || !orgId || !selectedProjectId) return;
-    let current = true;
-    async function loadEnvironments() {
-      try {
-        const { data } = await integrationsApi.getAll(orgId, selectedProjectId);
-        const lists = await Promise.all(data.data.map(async (integration) => {
-          const { data: response } = await integrationsApi.getEnvironments(orgId, selectedProjectId, integration._id);
-          return response.data.filter((row) => row.status === "ACTIVE").map((row) => ({
-            id: row._id, label: `${integration.name} / ${row.name}`
-          }));
-        }));
-        if (current) setKeyEnvironments(lists.flat());
-      } catch {
-        if (current) setKeyEnvironments([]);
-      }
-    }
-    loadEnvironments();
-    return () => { current = false; };
-  }, [showGenerateModal, activeOrg?._id, selectedProjectId]);
 
   const loadProjects = async () => {
     try {
@@ -174,7 +147,6 @@ export default function ApiKeysPage() {
         name: keyName.trim(),
         description: keyDescription.trim() || undefined,
         expiresAt,
-        ...(keyEnvironmentId && { environmentId: keyEnvironmentId }),
       });
 
       const data = res.data?.data;
@@ -685,14 +657,6 @@ export default function ApiKeysPage() {
               />
             </div>
 
-            {keyEnvironments.length > 0 && (
-              <label className="block">Environment
-                <select className="input" value={keyEnvironmentId} onChange={(event) => setKeyEnvironmentId(event.target.value)}>
-                  <option value="">Project-wide</option>
-                  {keyEnvironments.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                </select>
-              </label>
-            )}
             <div>
               <label className="label">Expiration</label>
               <select

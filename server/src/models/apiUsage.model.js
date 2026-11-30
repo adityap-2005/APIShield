@@ -22,12 +22,6 @@ const apiUsageSchema = new mongoose.Schema(
             required: true,
         },
 
-        environmentId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Environment",
-            required: false,
-        },
-
         upstreamApiId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "UpstreamApi",
@@ -72,11 +66,6 @@ apiUsageSchema.index({
 
 apiUsageSchema.index({
     apiKeyId: 1,
-    createdAt: -1
-});
-
-apiUsageSchema.index({
-    environmentId: 1,
     createdAt: -1
 });
 

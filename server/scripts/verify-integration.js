@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import mongoose from "mongoose";
+import { removeLegacyEnvironmentData } from "./remove-legacy-environments.js";
 
 const origin = "http://localhost:5173";
 process.env.FRONTEND_URL = origin;
@@ -127,39 +128,68 @@ try {
     assert.equal((await send(`${scope}/leave`, { method: "DELETE", token })).status, 409);
     assert.equal((await send(`/organizations/${org._id}/audit-logs?limit=1000`, { token })).status, 400);
 
-    const environment = await send(`${scope}/integrations/${integration._id}/environments`, {
-        method: "POST", token, body: { name: "TEST" }
-    });
-    assert.equal(environment.status, 201, environment.ok ? undefined : await environment.clone().text());
-    const environmentId = (await environment.json()).data._id;
+    assert.equal((await send(`${scope}/integrations/${integration._id}/environments`, { token })).status, 404);
     const createdUpstream = await send(`${scope}/integrations/${integration._id}/upstream-apis`, {
         method: "POST", token,
-        body: { name: "Local upstream", baseUrl: "https://example.test", path: "/", environmentId }
+        body: { name: "Local upstream", baseUrl: "https://example.test", path: "/" }
     });
     assert.equal(createdUpstream.status, 201, createdUpstream.ok ? undefined : await createdUpstream.clone().text());
     const upstreamId = (await createdUpstream.json()).data._id;
-    const createdKey = await send(`${scope}/api-keys`, { method: "POST", token, body: { name: "Verify key", environmentId } });
+    const createdKey = await send(`${scope}/api-keys`, { method: "POST", token, body: { name: "Verify key" } });
     assert.equal(createdKey.status, 201, createdKey.ok ? undefined : await createdKey.clone().text());
     const { apiKey, apiKeyDetails } = (await createdKey.json()).data;
+    assert.match(apiKey, /^aps_/);
+    assert.equal(Object.hasOwn(apiKeyDetails, "environmentId"), false);
     assert.equal((await send(`${scope}/api-keys/${apiKeyDetails._id}`, { method: "DELETE", token })).status, 409);
-    await ApiUsage.create({
+    const sample = await ApiUsage.create({
         organizationId: org._id, projectId: project._id, upstreamApiId: upstreamId,
-        environmentId, apiKeyId: apiKeyDetails._id, method: "GET", endpoint: "upstream",
+        apiKeyId: apiKeyDetails._id, method: "GET", endpoint: "upstream",
         statusCode: 201, responseTime: 42
     });
     const analytics = await send(`/organizations/${org._id}/analytics?method=GET&outcome=SUCCESS`, { token });
     assert.equal(analytics.status, 200, analytics.ok ? undefined : await analytics.clone().text());
     const { data } = await analytics.json();
     assert.equal(data.topEndpoints[0].p95Latency, 42);
-    assert.equal(data.requestsByEnvironment[0].environment, "TEST");
-    assert.equal((await send(`${scope}/integrations/${integration._id}/environments/${environmentId}`, {
-        method: "PATCH", token, body: { status: "DISABLED" }
-    })).status, 200);
-    assert.equal((await send(`${scope}/gateway/upstream/${upstreamId}`, { apiKey })).status, 403);
+    assert.equal(Object.hasOwn(data, "requestsByEnvironment"), false);
+    const { default: gatewayService } = await import("../src/services/gateway.service.js");
+    gatewayService.callUpstreamApi = async () => ({ status: 200, data: { fixture: true } });
+    const gatewayPath = `${scope}/gateway/upstream/${upstreamId}`;
+    assert.equal((await send(gatewayPath, { apiKey })).status, 200);
+
+    const replacement = await send(`${scope}/api-keys`, { method: "POST", token, body: { name: "Project key" } });
+    assert.equal(replacement.status, 201);
+    const replacementKey = (await replacement.json()).data.apiKey;
+    const db = mongoose.connection.db;
+    const legacy = db.collection("environments");
+    const { insertedId: environmentId } = await legacy.insertOne({ status: "ACTIVE" });
+    const { insertedId: disabledId } = await legacy.insertOne({ status: "DISABLED" });
+    const upstreams = db.collection("upstreamapis");
+    const { insertedId: retiredUpstreamId } = await upstreams.insertOne({
+        organizationId: org._id, projectId: project._id, integrationId: integration._id,
+        name: "Retired upstream", status: "ACTIVE", environmentId: disabledId
+    });
+    await db.collection("apikeys").updateOne({ _id: new mongoose.Types.ObjectId(apiKeyDetails._id) }, { $set: { environmentId } });
+    await upstreams.updateOne({ _id: new mongoose.Types.ObjectId(upstreamId) }, { $set: { environmentId } });
+    await db.collection("apiusages").updateOne({ _id: sample._id }, { $set: { environmentId } });
+    const updatedUpstream = await send(`${scope}/integrations/${integration._id}/upstream-apis/${upstreamId}`, {
+        method: "PATCH", token, body: { name: "Renamed upstream" }
+    });
+    assert.equal(updatedUpstream.status, 200);
+    assert.equal(Object.hasOwn((await updatedUpstream.json()).data, "environmentId"), false);
+    const summary = { keysToRevoke: 1, upstreamsToMigrate: 2, usageToMigrate: 1, environmentsToRemove: 2 };
+    assert.deepEqual(await removeLegacyEnvironmentData(mongoose.connection), summary);
+    assert.equal(await legacy.countDocuments(), 2);
+    assert.equal((await send(gatewayPath, { apiKey })).status, 401);
+    assert.deepEqual(await removeLegacyEnvironmentData(mongoose.connection, { apply: true }), summary);
+    assert.deepEqual(await db.listCollections({ name: "environments" }).toArray(), []);
+    assert.equal(Object.hasOwn(await db.collection("apiusages").findOne({ _id: sample._id }), "environmentId"), false);
+    assert.equal((await upstreams.findOne({ _id: retiredUpstreamId })).status, "REVOKED");
+    assert.equal((await send(gatewayPath, { apiKey })).status, 401);
+    assert.equal((await send(gatewayPath, { apiKey: replacementKey })).status, 200);
     assert.equal((await send(scope, { method: "DELETE", token })).status, 200);
     assert.equal(await ApiUsage.countDocuments({ projectId: project._id }), 0);
     assert.equal(await Integration.countDocuments({ projectId: project._id }), 0);
-    assert.equal((await send(`${scope}/gateway/upstream/${upstreamId}`, { apiKey })).status, 401);
+    assert.equal((await send(gatewayPath, { apiKey: replacementKey })).status, 401);
 
     assert.equal((await send("/auth/logout", { method: "POST", session: cookie(refreshed) })).status, 200);
     assert.equal((await send("/auth/me", { token })).status, 401);
@@ -175,7 +205,7 @@ try {
     assert.equal((await send("/auth/logout-all", { method: "POST", token: secondToken })).status, 200);
     assert.equal((await send("/auth/me", { token: thirdToken })).status, 401);
     assert.equal((await send("/auth/refresh", { method: "POST", session: cookie(third) })).status, 401);
-    console.log("Local integration verified: CORS, cookies, rotation, revocation, environment scope, analytics, and project cascade.");
+    console.log("Local integration verified: CORS, sessions, project keys, upstream calls, analytics, legacy cleanup, and project cascade.");
 } catch (error) {
     throw processError || error;
 } finally {

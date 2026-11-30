@@ -259,23 +259,7 @@ export default function UpstreamApisPage() {
   // Add Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedIntegrationId, setSelectedIntegrationId] = useState("");
-  const [environments, setEnvironments] = useState([]);
-  const [environmentId, setEnvironmentId] = useState("");
   const [apiName, setApiName] = useState("");
-  useEffect(() => {
-    setEnvironments([]);
-    setEnvironmentId("");
-    if (!showAddModal || !activeOrg?._id || !activeProject?._id || !integrations.some((item) => item._id === selectedIntegrationId)) return;
-    let current = true;
-    integrationsApi.getEnvironments(activeOrg._id, activeProject._id, selectedIntegrationId)
-      .then(({ data }) => {
-        if (current) setEnvironments(data.data.filter((item) => item.status === "ACTIVE"));
-      })
-      .catch(() => {
-        if (current) setEnvironments([]);
-      });
-    return () => { current = false; };
-  }, [showAddModal, activeOrg?._id, activeProject?._id, selectedIntegrationId, integrations]);
   const [baseUrl, setBaseUrl] = useState("");
   const [path, setPath] = useState("");
   const [authType, setAuthType] = useState("NONE");
@@ -427,7 +411,6 @@ export default function UpstreamApisPage() {
           targetIntegId,
           {
             name: apiName.trim(),
-            ...(environmentId && { environmentId }),
             baseUrl: baseUrl.trim(),
             path: cleanPath,
             upstreamCredential: credential.trim() || undefined,
@@ -948,14 +931,6 @@ export default function UpstreamApisPage() {
             </div>
           )}
 
-          {environments.length > 0 && (
-            <label className="block">Environment
-              <select className="input" value={environmentId} onChange={(event) => setEnvironmentId(event.target.value)}>
-                <option value="">Project-wide</option>
-                {environments.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
-              </select>
-            </label>
-          )}
           <div>
             <label className="label">API Name *</label>
             <input

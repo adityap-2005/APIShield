@@ -23,8 +23,10 @@ export const authenticateApiKey = async (
 
         const apiKeyDocument =
             await ApiKey.findOne({
-                keyHash
-            });
+                keyHash,
+                // Formerly restricted keys must be migrated before they can leave this scope.
+                environmentId: null
+            }).setOptions({ strictQuery: false });
 
         if (!apiKeyDocument) {
             throw new ApiError(
@@ -56,8 +58,7 @@ export const authenticateApiKey = async (
         req.apiKeyContext = {
             apiKeyId: apiKeyDocument._id,
             organizationId: apiKeyDocument.organizationId,
-            projectId: apiKeyDocument.projectId,
-            environmentId: apiKeyDocument.environmentId || null
+            projectId: apiKeyDocument.projectId
         };
 
         next();

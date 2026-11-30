@@ -1,6 +1,5 @@
 import { validateUpstreamConfig } from "../utils/upstreamConfig.js";
 import { publicLookup, upstreamUrl } from "../utils/upstreamUrl.js";
-import Environment from "../models/environment.model.js";
 import axios from "axios";
 
 import { _getProjectById } from "../helpers/project.helper.js";
@@ -20,8 +19,7 @@ class GatewayService {
     async getUpstreamApiCredential(
         upstreamApiId,
         organizationId,
-        projectId,
-        keyEnvironmentId
+        projectId
     ) {
 
         const upstreamApi =
@@ -57,17 +55,6 @@ class GatewayService {
                 400,
                 "Upstream API is disabled."
             );
-        }
-
-        const environmentId = upstreamApi.environmentId;
-        if (keyEnvironmentId && String(keyEnvironmentId) !== String(environmentId)) {
-            throw new ApiError(403, "API key does not belong to this environment.");
-        }
-        if (environmentId && !await Environment.exists({
-            _id: environmentId, organizationId, projectId,
-            integrationId: upstreamApi.integrationId, status: "ACTIVE"
-        })) {
-            throw new ApiError(403, "Upstream environment is unavailable.");
         }
 
         if (upstreamApi.authentication?.type === "NONE") {
@@ -127,8 +114,7 @@ class GatewayService {
         } = await this.getUpstreamApiCredential(
             upstreamApiId,
             organizationId,
-            projectId,
-            apiKeyContext.environmentId
+            projectId
         );
 
         const startedAt = Date.now();
@@ -141,7 +127,6 @@ class GatewayService {
                     apiKeyId: apiKeyContext.apiKeyId,
                     organizationId,
                     projectId,
-                    ...(upstreamApi.environmentId ? { environmentId: upstreamApi.environmentId } : {}),
                     upstreamApiId: upstreamApi._id,
                     method: requestContext?.method || "GET",
                     endpoint,

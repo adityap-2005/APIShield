@@ -38,7 +38,6 @@ export default function Sidebar({
     { to: orgId ? `/org/${orgId}` : "/overview", label: "Overview", icon: LayoutDashboard, exact: true },
     { to: getHref("/projects"), label: "Projects", icon: FolderKanban },
     { to: getHref("/integrations"), label: "Integrations", icon: Blocks },
-    { to: getHref("/environments"), label: "Environments", icon: Blocks },
     {
       to: getHref("/upstream-apis"),
       label: "Upstream APIs",

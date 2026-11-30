@@ -12,7 +12,6 @@ import {
     _getRequestsByApiKey,
     _getRequestsByProject,
     _getRequestsByMethod,
-    _getRequestsByEnvironment,
     _getRequestsByStatusCode,
     _getTopEndpoints
 } from "../helpers/analytics.helper.js";
@@ -88,9 +87,6 @@ class AnalyticsService {
         const requestsByMethod =
             await _getRequestsByMethod(scope);
 
-        const requestsByEnvironment =
-            await _getRequestsByEnvironment(scope);
-
         const requestsByStatusCode =
             await _getRequestsByStatusCode(scope);
 
@@ -103,7 +99,6 @@ class AnalyticsService {
             requestsByApiKey,
             requestsByProject,
             requestsByMethod,
-            requestsByEnvironment,
             requestsByStatusCode,
             topEndpoints
         };

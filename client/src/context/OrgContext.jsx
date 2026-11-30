@@ -300,9 +300,6 @@ export function OrgProvider({ children }) {
         updateProject,
         removeProject,
         // Compatibility stubs
-        environments: [],
-        activeEnvironment: null,
-        switchEnvironment: () => {},
         integrations,
         activeIntegration,
         switchIntegration,

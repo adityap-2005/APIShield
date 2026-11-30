@@ -5,21 +5,21 @@ export default function DashboardPreview() {
   const sampleKeys = [
     {
       name: "production-worker",
-      prefix: "aps_live_948f21•••",
+      prefix: "aps_948f21•••",
       scopes: "gateway:call, read:metrics",
       status: "Active",
       lastUsed: "4m ago",
     },
     {
       name: "webhook-ingest",
-      prefix: "aps_live_512b77•••",
+      prefix: "aps_512b77•••",
       scopes: "gateway:call",
       status: "Active",
       lastUsed: "12m ago",
     },
     {
       name: "telemetry-collector",
-      prefix: "aps_live_389c04•••",
+      prefix: "aps_389c04•••",
       scopes: "read:telemetry",
       status: "Active",
       lastUsed: "1h ago",

@@ -125,14 +125,11 @@ User
 | `"EXPIRED"` | Past expiresAt date |
 | `"ARCHIVED"` | Archived (must be REVOKED first) |
 
-### API Key Environment (API_KEY_ENVIRONMENT) + Prefixes
+### Workspace hierarchy
 
-| Value | Key Prefix |
-|-------|-----------|
-| `"PRODUCTION"` | `aps_live_` |
-| `"STAGING"` | `aps_stage_` |
-| `"DEVELOPMENT"` | `aps_dev_` |
-| `"TEST"` | `aps_test_` |
+Organizations contain projects. Each project owns integrations and API keys. Each integration owns its upstream APIs. New API keys use the `aps_` prefix.
+
+To migrate a database from a release that supported environments, run `node scripts/remove-legacy-environments.js` from `server` to preview affected records. After rolling out the new backend, run the same command with `--apply` to revoke previously scoped keys, retire upstreams tied to disabled or missing environments, preserve usage history, and delete the legacy collection.
 
 ### API Scopes (API_SCOPES)
 
@@ -769,7 +766,6 @@ Create an API key.
 {
   "name": "string (max 100 chars, required)",
   "description": "string (optional)",
-  "environment": "PRODUCTION | STAGING | DEVELOPMENT | TEST (required)",
   "scopes": ["users:read", ...] (optional array),
   "expiresAt": "ISO date string (optional, must be future)"
 }
@@ -781,11 +777,11 @@ Create an API key.
   "success": true,
   "message": "API key created successfully.",
   "data": {
-    "apiKey": "aps_dev_FULL_SECRET_KEY_HERE",
+    "apiKey": "aps_FULL_SECRET_KEY_HERE",
     "apiKeyDetails": {
       "_id": "...", "organizationId": "...", "projectId": "...",
-      "name": "...", "description": "", "environment": "DEVELOPMENT",
-      "publicKeyId": "aps_dev_abc1",
+      "name": "...", "description": "",
+      "publicKeyId": "aps_abc1",
       "scopes": [], "status": "ACTIVE",
       "expiresAt": null, "lastUsedAt": null,
       "createdBy": "USER_ID",
@@ -844,8 +840,6 @@ Update name, description, scopes, or expiresAt.
 }
 ```
 
-> `environment` cannot be updated.
-
 **Success (200):**
 ```json
 { "success": true, "message": "API key updated successfully.", "data": { ... } }
@@ -867,7 +861,7 @@ Rotate the key secret. Same record, new secret.
   "success": true,
   "message": "API key rotated successfully.",
   "data": {
-    "apiKey": "aps_dev_NEW_FULL_SECRET",
+    "apiKey": "aps_NEW_FULL_SECRET",
     "apiKeyDetails": { ... updated with new publicKeyId ... }
   }
 }
@@ -953,7 +947,7 @@ Get paginated audit logs.
         "actor": { "id": "USER_ID", "name": "...", "email": "..." },
         "action": "API_KEY_CREATED",
         "entity": { "id": "...", "type": "API_KEY", "name": "..." },
-        "metadata": { "environment": "DEVELOPMENT" },
+        "metadata": {},
         "createdAt": "...", "updatedAt": "..."
       }
     ],
@@ -1038,7 +1032,7 @@ The user may belong to multiple organizations. Store the selected `organizationI
 | `projectId` | `_id` of a `Project` document |
 | `invitationId` | `_id` of an `Invitation` document |
 | `auditLogId` | `_id` of an `AuditLog` document |
-| `publicKeyId` | Safe display prefix of an API key (e.g. `aps_dev_abc1`) |
+| `publicKeyId` | Safe display prefix of an API key (e.g. `aps_abc1`) |
 | `apiKey` | Full plain-text secret (only on create/rotate) |
 
 ---

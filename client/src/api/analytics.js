@@ -15,10 +15,9 @@ const analyticsApi = {
   //   data: {
   //     overview: { totalRequests, successfulRequests, failedRequests, averageResponseTime },
   //     requestsOverTime: [{ date, requests }],
-  //     requestsByApiKey: [{ apiKeyId, requests, name, environment }],
+  //     requestsByApiKey: [{ apiKeyId, requests, name }],
   //     requestsByProject: [{ projectId, requests, name }],
   //     requestsByMethod: [{ method, requests }],
-  //     requestsByEnvironment: [{ environment, requests }],
   //     requestsByStatusCode: [{ statusCode, requests }],
   //     topEndpoints: [{ method, endpoint, requests }]
   //   }

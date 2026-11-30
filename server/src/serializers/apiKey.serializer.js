@@ -3,7 +3,6 @@ export const serializeApiKey = (apiKey) => {
         _id: apiKey._id,
         organizationId: apiKey.organizationId,
         projectId: apiKey.projectId,
-        environmentId: apiKey.environmentId,
         name: apiKey.name,
         description: apiKey.description,
         publicKeyId: apiKey.publicKeyId,

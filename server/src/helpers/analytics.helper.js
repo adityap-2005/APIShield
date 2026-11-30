@@ -89,16 +89,6 @@ export async function _getRequestsByMethod(scope) {
     ]);
 }
 
-export async function _getRequestsByEnvironment(scope) {
-    return ApiUsage.aggregate([
-        { $match: { ...scope, environmentId: { $ne: null } } },
-        { $group: { _id: "$environmentId", requests: { $sum: 1 } } },
-        { $lookup: { from: "environments", localField: "_id", foreignField: "_id", as: "environment" } },
-        { $project: { _id: 0, environmentId: "$_id", environment: { $first: "$environment.name" }, requests: 1 } },
-        { $sort: { requests: -1 } }
-    ]);
-}
-
 export async function _getRequestsByStatusCode(scope) {
     return ApiUsage.aggregate([
         { $match: scope },

@@ -98,7 +98,7 @@ export default function Hero() {
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/5 bg-[#0e131b] font-mono text-xs text-gray-400 overflow-x-auto max-w-full">
                 <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="text-gray-500">curl -H</span>
-                <span className="text-emerald-300">"x-api-key: aps_live_•••"</span>
+                <span className="text-emerald-300">"x-api-key: aps_•••"</span>
                 <span className="text-gray-400">https://api.apishield.io/gateway/...</span>
               </div>
 

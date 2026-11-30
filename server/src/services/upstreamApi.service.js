@@ -3,7 +3,6 @@ import { AUDIT_ACTIONS } from "../constants/auditActions.js";
 import { AUDIT_ENTITY_TYPES } from "../constants/auditEntityTypes.js";
 import mongoose from "mongoose";
 import { validateUpstreamConfig } from "../utils/upstreamConfig.js";
-import Environment from "../models/environment.model.js";
 import UpstreamApi from "../models/upstreamApi.model.js";
 import Integration from "../models/integration.model.js";
 import ApiError from "../utils/ApiError.js";
@@ -39,11 +38,9 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        data,
-        environmentId = null
+        data
     ) {
 
-        environmentId ||= data.environmentId || null;
         const {
             name,
             baseUrl,
@@ -101,12 +98,6 @@ class UpstreamApiService {
             );
         }
 
-        if (environmentId && !await Environment.exists({
-            _id: environmentId, organizationId, projectId, integrationId, status: "ACTIVE"
-        })) {
-            throw new ApiError(400, "Select an active environment in this integration.");
-        }
-
         validateUpstreamConfig({ baseUrl, path, authentication, credential: upstreamCredential });
         const encryptedCredentialData =
             authentication.type === "NONE" ? null : encrypt(upstreamCredential);
@@ -121,7 +112,6 @@ class UpstreamApiService {
                     organizationId,
                     projectId,
                     integrationId,
-                    ...(environmentId ? { environmentId } : {}),
                     name,
                     baseUrl,
                     path,
@@ -169,7 +159,6 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        environmentId = null,
         { skip = 0, limit = 200 } = {}
     ) {
 
@@ -211,8 +200,7 @@ class UpstreamApiService {
             await UpstreamApi.find({
                 integrationId,
                 organizationId,
-                projectId,
-                ...(environmentId ? { environmentId } : {})
+                projectId
             }).skip(skip).limit(limit)
                 .select(
                     "_id integrationId name baseUrl path status lastUsed createdAt updatedAt"
@@ -230,8 +218,7 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        upstreamApiId,
-        environmentId = null
+        upstreamApiId
     ) {
 
         await _getOrganizationById(
@@ -273,8 +260,7 @@ class UpstreamApiService {
                 _id: upstreamApiId,
                 integrationId,
                 organizationId,
-                projectId,
-                ...(environmentId ? { environmentId } : {})
+                projectId
             })
                 .select(
                     "_id integrationId name baseUrl path authentication status lastUsed createdAt updatedAt"
@@ -296,8 +282,7 @@ class UpstreamApiService {
         projectId,
         integrationId,
         upstreamApiId,
-        data,
-        environmentId = null
+        data
     ) {
 
         await _getOrganizationById(
@@ -340,9 +325,8 @@ class UpstreamApiService {
                 _id: upstreamApiId,
                 integrationId,
                 organizationId,
-                projectId,
-                ...(environmentId ? { environmentId } : {})
-            }).select("+encryptedCredential +encryptionIv +encryptionAuthTag");
+                projectId
+            }).select("+encryptedCredential +encryptionIv +encryptionAuthTag -environmentId");
 
         if (!upstreamApi) {
             throw new ApiError(
@@ -418,8 +402,7 @@ class UpstreamApiService {
         organizationId,
         projectId,
         integrationId,
-        upstreamApiId,
-        environmentId = null
+        upstreamApiId
     ) {
         await _getOrganizationById(organizationId);
 
@@ -463,8 +446,7 @@ class UpstreamApiService {
             _id: upstreamApiId,
             organizationId,
             projectId,
-            integrationId,
-                ...(environmentId ? { environmentId } : {})
+            integrationId
         });
 
         if (!upstreamApi) {

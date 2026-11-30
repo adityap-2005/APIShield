@@ -41,12 +41,6 @@ const integrationsApi = {
   disable: (organizationId, projectId, integrationId) =>
     axiosInstance.patch(`/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/disable`),
 
-  createEnvironment: (orgId, projectId, integrationId, name) =>
-    axiosInstance.post(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`, { name }),
-  getEnvironments: (orgId, projectId, integrationId) =>
-    readListPages((params) => axiosInstance.get(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments`, { params })),
-  updateEnvironment: (orgId, projectId, integrationId, environmentId, data) =>
-    axiosInstance.patch(`/organizations/${orgId}/projects/${projectId}/integrations/${integrationId}/environments/${environmentId}`, data),
 };
 
 export default integrationsApi;

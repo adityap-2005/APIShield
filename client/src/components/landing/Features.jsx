@@ -26,7 +26,7 @@ export default function Features() {
           </div>
           <p className="text-gray-400">curl -X GET \</p>
           <p className="pl-4 text-gray-400">
-            -H <span className="text-emerald-300">"x-api-key: aps_live_948f21•••"</span> \
+            -H <span className="text-emerald-300">"x-api-key: aps_948f21•••"</span> \
           </p>
           <p className="pl-4 text-gray-400">
             https://gateway.apishield.io/v1/orders

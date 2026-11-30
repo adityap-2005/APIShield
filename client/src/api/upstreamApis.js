@@ -12,8 +12,7 @@ const upstreamApisApi = {
   // POST /api/v1/organizations/:organizationId/projects/:projectId/integrations/:integrationId/upstream-apis
   // Body: { name, baseUrl, path, upstreamCredential, authentication? }
   // Returns: { success: true, data: upstreamApi }
-  create: (organizationId, projectId, integrationId, dataOrEnvId, maybeData) => {
-    const data = maybeData !== undefined ? maybeData : dataOrEnvId;
+  create: (organizationId, projectId, integrationId, data) => {
     return axiosInstance.post(
       `/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/upstream-apis`,
       data
@@ -27,8 +26,7 @@ const upstreamApisApi = {
 
   // GET /api/v1/organizations/:organizationId/projects/:projectId/integrations/:integrationId/upstream-apis/:upstreamApiId
   // Returns: { success: true, data: upstreamApi }
-  getById: (organizationId, projectId, integrationId, upstreamApiIdOrEnvId, maybeUpstreamApiId) => {
-    const upstreamApiId = maybeUpstreamApiId !== undefined ? maybeUpstreamApiId : upstreamApiIdOrEnvId;
+  getById: (organizationId, projectId, integrationId, upstreamApiId) => {
     return axiosInstance.get(
       `/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/upstream-apis/${upstreamApiId}`
     );
@@ -37,13 +35,7 @@ const upstreamApisApi = {
   // PATCH /api/v1/organizations/:organizationId/projects/:projectId/integrations/:integrationId/upstream-apis/:upstreamApiId
   // Body: { name?, baseUrl?, path?, status?, upstreamCredential? }
   // Returns: { success: true, data: upstreamApi }
-  update: (organizationId, projectId, integrationId, upstreamApiIdOrEnvId, dataOrApiId, maybeData) => {
-    let upstreamApiId = upstreamApiIdOrEnvId;
-    let data = dataOrApiId;
-    if (maybeData !== undefined) {
-      upstreamApiId = dataOrApiId;
-      data = maybeData;
-    }
+  update: (organizationId, projectId, integrationId, upstreamApiId, data) => {
     return axiosInstance.patch(
       `/organizations/${organizationId}/projects/${projectId}/integrations/${integrationId}/upstream-apis/${upstreamApiId}`,
       data

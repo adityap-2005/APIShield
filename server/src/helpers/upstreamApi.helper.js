@@ -5,22 +5,19 @@ import ApiError from "../utils/ApiError.js";
 export const _getUpstreamApiWithCredential = async (
     upstreamApiId,
     organizationId,
-    projectId,
-    environmentId = null
+    projectId
 ) => {
 
     const query = {
         _id: upstreamApiId,
         organizationId,
-        projectId
+        projectId,
+        // A pending migration must not re-enable an upstream from a disabled scope.
+        environmentId: null
     };
 
-    if (environmentId) {
-        query.environmentId = environmentId;
-    }
-
     const upstreamApi =
-        await UpstreamApi.findOne(query).select(
+        await UpstreamApi.findOne(query).setOptions({ strictQuery: false }).select(
             "+encryptedCredential +encryptionIv +encryptionAuthTag"
         );
 

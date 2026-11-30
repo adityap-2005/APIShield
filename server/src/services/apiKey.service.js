@@ -1,5 +1,4 @@
 import mongoose from "mongoose";
-import Environment from "../models/environment.model.js";
 import ApiKey from "../models/apiKey.model.js";
 
 import auditLogService from "./auditLog.service.js";
@@ -35,8 +34,7 @@ class ApiKeyService {
         const {
             name,
             description,
-            expiresAt,
-            environmentId
+            expiresAt
         } = apiKeyData;
 
         // Check Active Organization Membership
@@ -74,10 +72,6 @@ class ApiKeyService {
             );
         }
 
-        if (environmentId && !await Environment.exists({ _id: environmentId, organizationId, projectId, status: "ACTIVE" })) {
-            throw new ApiError(400, "Select an active environment in this project.");
-        }
-
         // Generate API Key
         const {
             apiKey,
@@ -90,7 +84,6 @@ class ApiKeyService {
             new ApiKey({
                 organizationId,
                 projectId,
-                ...(environmentId ? { environmentId } : {}),
                 name,
                 description,
                 expiresAt,
@@ -370,7 +363,7 @@ class ApiKeyService {
 
         const previousPublicKeyId = apiKey.publicKeyId;
 
-        // Securely update existing key record (preserve identity, org, project, environment, createdBy)
+        // Securely update existing key record (preserve identity, org, project and creator)
         apiKey.publicKeyId = publicKeyId;
         apiKey.keyHash = keyHash;
         apiKey.lastRotatedAt = new Date();

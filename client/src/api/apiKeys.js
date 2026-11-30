@@ -3,8 +3,7 @@ import axiosInstance from "./axiosInstance";
 
 const apiKeysApi = {
   // POST /api/v1/organizations/:organizationId/projects/:projectId/api-keys
-  // Body: { name, description?, environmentId, scopes?, expiresAt? }
-  // environmentId: MongoDB ObjectId string of an Environment belonging to this project
+  // Body: { name, description?, expiresAt? }
   // scopes: array of scope strings e.g. ["users:read", "projects:read"]
   // Returns: { success, message, data: { apiKey (full secret — show once!), apiKeyDetails } }
   create: (organizationId, projectId, data) =>
@@ -23,7 +22,6 @@ const apiKeysApi = {
 
   // PATCH /api/v1/organizations/:organizationId/projects/:projectId/api-keys/:apiKeyId
   // Body: { name?, description?, scopes?, expiresAt? }
-  // Note: environment cannot be changed
   // Returns: { success, message, data: apiKey }
   update: (organizationId, projectId, apiKeyId, data) =>
     axiosInstance.patch(`/organizations/${organizationId}/projects/${projectId}/api-keys/${apiKeyId}`, data),

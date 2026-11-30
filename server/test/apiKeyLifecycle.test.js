@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "crypto";
 
 import { generateApiKey, hashApiKey } from "../src/utils/apiKey.util.js";
-import { API_KEY_STATUS, API_KEY_PREFIX } from "../src/constants/apiKey.js";
+import { API_KEY_STATUS } from "../src/constants/apiKey.js";
 import { PROJECT_ROLES } from "../src/constants/projectRoles.js";
 import { _authorizeApiKeyManagement } from "../src/helpers/apiKey.helper.js";
 import { authenticateApiKey } from "../src/middleware/apiKeyAuth.middleware.js";
@@ -23,16 +23,6 @@ describe("APIShield — API Key Generation & Hashing", () => {
     assert.strictEqual(hashApiKey(apiKey), expectedHash);
   });
 
-  it("supports environment-specific prefixes", () => {
-    const prodKey = generateApiKey("PRODUCTION");
-    assert.ok(prodKey.apiKey.startsWith(API_KEY_PREFIX.PRODUCTION));
-
-    const stageKey = generateApiKey("STAGING");
-    assert.ok(stageKey.apiKey.startsWith(API_KEY_PREFIX.STAGING));
-
-    const devKey = generateApiKey("DEVELOPMENT");
-    assert.ok(devKey.apiKey.startsWith(API_KEY_PREFIX.DEVELOPMENT));
-  });
 
   it("does not expose plaintext secret in hash", () => {
     const { apiKey, keyHash } = generateApiKey();

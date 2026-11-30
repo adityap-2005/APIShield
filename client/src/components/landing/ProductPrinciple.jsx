@@ -8,7 +8,7 @@ export default function ProductPrinciple() {
       step: "01",
       title: "Client Request with Scoped Key",
       description:
-        "Client sends an HTTP request with the header 'x-api-key: aps_live_...'. No origin credentials or master passwords are ever exposed to the client.",
+        "Client sends an HTTP request with the header 'x-api-key: aps_...'. No origin credentials or master passwords are ever exposed to the client.",
       icon: Terminal,
       highlight: "Ingress Verification",
     },

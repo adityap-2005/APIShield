@@ -22,13 +22,6 @@ const upstreamApiSchema = new mongoose.Schema({
         index: true
     },
 
-    environmentId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Environment",
-        required: false,
-        index: true
-    },
-
     name: {
         type: String,
         required: true,

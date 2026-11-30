@@ -37,13 +37,6 @@ const apiKeySchema = new mongoose.Schema({
         index: true,
     },
 
-    environmentId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Environment",
-        required: false,
-        index: true
-    },
-
     keyHash: {
         type: String,
         required: true,

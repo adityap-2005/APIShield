@@ -5,8 +5,7 @@ class UpstreamApiController {
         const {
             organizationId,
             projectId,
-            integrationId,
-            environmentId
+            integrationId
         } = req.params;
 
         const upstreamApi =
@@ -15,8 +14,7 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                req.body,
-                environmentId || null
+                req.body
             );
 
         return res.status(201).json({
@@ -38,7 +36,6 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                req.params.environmentId,
                 listPage(req, res)
             );
 
@@ -62,8 +59,7 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                upstreamApiId,
-                req.params.environmentId
+                upstreamApiId
             );
 
         return res.status(200).json({
@@ -87,8 +83,7 @@ class UpstreamApiController {
                 projectId,
                 integrationId,
                 upstreamApiId,
-                req.body,
-                req.params.environmentId
+                req.body
             );
 
         return res.status(200).json({
@@ -111,8 +106,7 @@ class UpstreamApiController {
                 organizationId,
                 projectId,
                 integrationId,
-                upstreamApiId,
-                req.params.environmentId
+                upstreamApiId
             );
 
         return res.status(200).json({
