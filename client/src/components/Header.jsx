@@ -61,12 +61,12 @@ function getContextVisibility(pathname) {
   return { showProject, showIntegration };
 }
 
-export default function Header({ onMobileMenuToggle }) {
+export default function Header({ onMobileMenuToggle, isOverview }) {
   const location = useLocation();
   const { showProject, showIntegration } = getContextVisibility(location.pathname);
 
   return (
-    <header className="h-14 bg-[#0a0d14] border-b border-white/10 px-3 sm:px-5 flex items-center justify-between shrink-0 sticky top-0 z-30 select-none">
+    <header className={`h-14 bg-[#0a0d14] border-b border-white/10 px-3 sm:px-5 flex items-center justify-between shrink-0 sticky top-0 z-30 select-none ${isOverview ? "overview-header" : ""}`}>
       {/* Left Area: Mobile Hamburger + Context Bar */}
       <div className="flex flex-1 items-center gap-1 sm:gap-1.5 py-1 min-w-0">
         {/* Mobile Hamburger Toggle */}

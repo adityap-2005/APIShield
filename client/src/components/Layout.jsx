@@ -16,6 +16,8 @@ export default function Layout() {
   const { pathname, search } = useLocation();
   const requestedProjectId = projectId || new URLSearchParams(search).get("projectId");
   const personalRoute = ["/dashboard", "/invitations", "/profile", "/settings/personal"].includes(pathname);
+  const isOverview = /^\/org\/[^/]+(?:\/overview)?\/?$/.test(pathname) || pathname === "/overview";
+
   const targetOrg = organizations.find((org) => org._id === organizationId);
 
   useEffect(() => {
@@ -47,12 +49,13 @@ export default function Layout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-shield-bg text-white font-sans antialiased selection:bg-emerald-600/30 selection:text-emerald-300">
+    <div className={`flex h-screen overflow-hidden bg-shield-bg text-white font-sans antialiased selection:bg-emerald-600/30 selection:text-emerald-300 ${isOverview ? "overview-shell" : ""}`}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-emerald-300 focus:px-4 focus:py-2 focus:text-black">
         Skip to workspace content
       </a>
       {/* Navigation Sidebar: Pinned 100vh full-height fixed sidebar */}
       <Sidebar
+        isOverview={isOverview}
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
         isMobileOpen={isMobileOpen}
@@ -61,7 +64,7 @@ export default function Layout() {
 
       {/* Main Content Area: Header pinned at top, main scrolls independently */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        <Header onMobileMenuToggle={() => setIsMobileOpen(!isMobileOpen)} />
+        <Header isOverview={isOverview} onMobileMenuToggle={() => setIsMobileOpen(!isMobileOpen)} />
 
         <main id="workspace-content" tabIndex={-1} className="flex-1 overflow-y-auto w-full mx-auto p-4 sm:p-6 lg:p-8">
           {/* Zero Organization view prompt */}

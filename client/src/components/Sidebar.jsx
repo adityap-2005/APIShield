@@ -1,10 +1,11 @@
-import { NavLink, useParams, useLocation, Link } from "react-router-dom";
+import { Link, matchPath, useParams, useLocation } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
+import ProfileDropdown from "./ProfileDropdown";
+import "./sidebar.css";
 import BrandLogo, { BrandSymbol } from "./BrandLogo";
 import {
   LayoutDashboard,
   FolderKanban,
-  Layers,
   Blocks,
   Server,
   KeyRound,
@@ -12,14 +13,13 @@ import {
   BarChart3,
   FileText,
   Settings,
-  ShieldCheck,
   PanelLeftClose,
   PanelLeftOpen,
-  ChevronDown,
   X,
 } from "lucide-react";
 
 export default function Sidebar({
+  isOverview,
   isCollapsed,
   setIsCollapsed,
   isMobileOpen,
@@ -59,52 +59,33 @@ export default function Sidebar({
     { to: getHref("/settings"), label: "Settings", icon: Settings },
   ];
 
-  const orgInitials = activeOrg?.name
-    ? activeOrg.name
-      .split(" ")
-      .map((w) => w[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2)
-    : "WS";
+  const collapsed = isCollapsed && !isMobileOpen;
 
   const renderNavItem = (item) => {
     const Icon = item.icon;
-    const isCustomActive = item.isActive ? item.isActive(location) : undefined;
+    const active = (item.label === "Overview" && isOverview)
+      || (item.isActive?.(location) ?? Boolean(matchPath({ path: item.to, end: item.exact ?? false }, location.pathname)));
 
     return (
-      <NavLink
+      <Link
         key={item.label}
         to={item.to}
-        end={item.exact}
+        aria-current={active ? "page" : undefined}
+        aria-label={item.label}
+        title={collapsed ? item.label : undefined}
         onClick={() => isMobileOpen && setIsMobileOpen(false)}
-        className={({ isActive }) => {
-          const active = isCustomActive !== undefined ? isCustomActive : isActive;
-          return `flex items-center gap-3 px-3 py-2 text-xs font-medium rounded-lg transition-all relative group ${active
-              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold shadow-sm shadow-emerald-950/20"
-              : "text-gray-400 hover:text-gray-200 hover:bg-white/5"
-            } ${isCollapsed && !isMobileOpen ? "justify-center px-2" : ""}`;
-        }}
+        className={`workspace-sidebar-link${active ? " is-active" : ""}`}
       >
-        <Icon className="w-4 h-4 shrink-0" />
-        {(!isCollapsed || isMobileOpen) && (
-          <span className="truncate">{item.label}</span>
-        )}
-
-        {/* Tooltip for collapsed desktop view */}
-        {isCollapsed && !isMobileOpen && (
-          <div className="absolute left-full ml-2 px-2.5 py-1 bg-shield-surface text-white text-[11px] font-medium rounded-md border border-white/10 shadow-xl opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity z-50 whitespace-nowrap">
-            {item.label}
-          </div>
-        )}
-      </NavLink>
+        <Icon className="shrink-0" aria-hidden="true" />
+        {!collapsed && <span className="truncate">{item.label}</span>}
+      </Link>
     );
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-shield-sidebar border-r border-white/10 select-none">
+    <div className={`workspace-sidebar${collapsed ? " is-collapsed" : ""}`}>
       {/* Brand Header */}
-      <div className={`h-14 flex items-center border-b border-white/10 shrink-0 ${isCollapsed && !isMobileOpen ? "justify-center px-2" : "justify-between px-4"}`}>
+      <div className="workspace-sidebar-brand">
         {isCollapsed && !isMobileOpen ? (
           <button
             onClick={() => setIsCollapsed(false)}
@@ -116,9 +97,9 @@ export default function Sidebar({
           </button>
         ) : (
           <>
-            <BrandLogo size="md" badge="Console" to="/" />
+            <BrandLogo size="lg" to="/" />
 
-            <div className="flex items-center gap-1">
+            <div className="workspace-sidebar-controls">
               <button
                 onClick={() => setIsCollapsed(true)}
                 className="hidden lg:flex p-1 text-gray-400 hover:text-white rounded"
@@ -141,61 +122,20 @@ export default function Sidebar({
         )}
       </div>
 
-      {/* Navigation Links */}
-      <nav className="flex-1 p-3 space-y-4 overflow-y-auto no-scrollbar">
-        {/* Main Items */}
-        <div className="space-y-1">
-          {mainItems.map(renderNavItem)}
-        </div>
-
-        {/* Monitoring Section */}
-        <div className="space-y-1 pt-1">
-          {(!isCollapsed || isMobileOpen) && (
-            <div className="px-3 pb-1 text-[10px] font-mono font-semibold text-gray-500 uppercase tracking-wider">
-              Monitoring
-            </div>
-          )}
+      <nav aria-label="Workspace" className="workspace-sidebar-nav">
+        <div className="workspace-sidebar-group">{mainItems.map(renderNavItem)}</div>
+        <div className="workspace-sidebar-group">
+          {!collapsed && <p>Monitoring</p>}
           {monitoringItems.map(renderNavItem)}
         </div>
-
-        {/* Organization Section */}
-        <div className="space-y-1 pt-1">
-          {(!isCollapsed || isMobileOpen) && (
-            <div className="px-3 pb-1 text-[10px] font-mono font-semibold text-gray-500 uppercase tracking-wider">
-              Organization
-            </div>
-          )}
+        <div className="workspace-sidebar-group">
+          {!collapsed && <p>Organization</p>}
           {organizationItems.map(renderNavItem)}
         </div>
       </nav>
-
-      {/* Bottom Pinned Organization Card */}
-      {(!isCollapsed || isMobileOpen) && (
-        <div className="p-2.5 border-t border-white/10 shrink-0">
-          <Link
-            to={getHref("/settings")}
-            className="flex items-center justify-between p-2 rounded-lg bg-shield-subsurface hover:bg-shield-panel border border-white/5 hover:border-white/10 transition-colors group"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-md bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-xs font-bold font-mono shrink-0">
-                {orgInitials}
-              </div>
-              <div className="min-w-0 text-left">
-                <p className="text-xs font-semibold text-white truncate group-hover:text-emerald-400 transition-colors">
-                  {activeOrg?.name || "Workspace"}
-                </p>
-                <p className="text-[10px] text-gray-400 leading-tight">
-                  {activeOrg?.role
-                    ? activeOrg.role.charAt(0).toUpperCase() + activeOrg.role.slice(1).toLowerCase().replace(/_/g, " ")
-                    : "Workspace"}
-                </p>
-              </div>
-            </div>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-500 group-hover:text-white shrink-0 ml-1" />
-          </Link>
-        </div>
+      {!collapsed && (
+        <div className="workspace-sidebar-profile"><ProfileDropdown placement="sidebar" /></div>
       )}
-
     </div>
   );
 
@@ -203,7 +143,7 @@ export default function Sidebar({
     <>
       {/* Desktop Permanent Static Sidebar */}
       <aside
-        className={`hidden lg:block shrink-0 transition-all duration-200 ${isCollapsed ? "w-16" : "w-64"
+        className={`hidden lg:block shrink-0 transition-all duration-200 ${isCollapsed ? "w-16" : "w-[274px]"
           } h-screen`}
       >
         {sidebarContent}
@@ -216,7 +156,7 @@ export default function Sidebar({
             className="fixed inset-0 bg-black/80 backdrop-blur-xs transition-opacity"
             onClick={() => setIsMobileOpen(false)}
           />
-          <div className="relative w-64 max-w-xs bg-shield-sidebar h-full shadow-2xl z-10">
+          <div className="relative w-[274px] max-w-[90vw] h-full shadow-2xl z-10">
             {sidebarContent}
           </div>
         </div>

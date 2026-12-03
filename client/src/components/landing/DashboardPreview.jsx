@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import { getGatewayPath } from "../../api/gateway";
 
@@ -11,6 +11,18 @@ const command = [
 
 export default function DashboardPreview() {
   const [copyStatus, setCopyStatus] = useState("");
+  const exampleRef = useRef(null);
+
+  useEffect(() => {
+    const openLinkedExample = () => {
+      if (window.location.hash !== "#how-it-works") return;
+      exampleRef.current.open = true;
+      exampleRef.current.scrollIntoView({ block: "start" });
+    };
+    openLinkedExample();
+    window.addEventListener("hashchange", openLinkedExample);
+    return () => window.removeEventListener("hashchange", openLinkedExample);
+  }, []);
 
   const copyExample = async () => {
     try {
@@ -22,7 +34,9 @@ export default function DashboardPreview() {
   };
 
   return (
-    <figure id="how-it-works" className="min-w-0 scroll-mt-24 overflow-hidden rounded-xl border border-white/15 bg-[#121820]">
+    <details id="how-it-works" className="landing-shell landing-docs" ref={exampleRef}>
+      <summary>Gateway request example</summary>
+      <figure className="min-w-0 overflow-hidden rounded-lg border border-[#252828] bg-[#101212]">
       <figcaption className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 sm:px-5">
         <span className="text-sm font-semibold text-white">Example gateway request</span>
         <span className="font-mono text-xs text-gray-300">Northwind / Orders API</span>
@@ -52,6 +66,7 @@ export default function DashboardPreview() {
           <pre className="mt-2 whitespace-pre-wrap font-mono text-xs text-gray-100"><code>{'{ "success": true, "data": { "status": "shipped" } }'}</code></pre>
         </div>
       </div>
-    </figure>
+      </figure>
+    </details>
   );
 }

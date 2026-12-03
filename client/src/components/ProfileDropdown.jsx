@@ -17,10 +17,12 @@ import {
   Building2,
   LogOut,
   ChevronDown,
+  EllipsisVertical,
   Shield,
 } from "lucide-react";
 
-export default function ProfileDropdown() {
+export default function ProfileDropdown({ placement } = {}) {
+  const inSidebar = placement === "sidebar";
   const { user, logout, isLoading: authLoading } = useAuth();
   const { activeOrg, isLoading: orgLoading } = useOrg();
   const navigate = useNavigate();
@@ -98,22 +100,22 @@ export default function ProfileDropdown() {
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 p-1 rounded-lg hover:bg-white/5 transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40"
+        className={`flex items-center gap-2 p-1 rounded-lg hover:bg-white/5 transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${inSidebar ? "workspace-sidebar-profile-trigger" : ""}`}
         aria-label="User Menu"
         aria-expanded={isOpen}
       >
         <div className="w-7 h-7 rounded-full bg-slate-800 border border-white/10 text-emerald-400 flex items-center justify-center text-xs font-bold font-mono shrink-0">
           {initials}
         </div>
-        <div className="text-left hidden sm:block max-w-[130px]">
+        <div className={inSidebar ? "workspace-sidebar-profile-label" : "text-left hidden sm:block max-w-[130px]"}>
           <div className="text-xs font-medium text-white leading-tight truncate">
             {displayName}
           </div>
           <div className="text-[10px] text-gray-400 leading-tight truncate">
-            {displayRole}
+            {inSidebar ? user?.email : displayRole}
           </div>
         </div>
-        <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+        {inSidebar ? <EllipsisVertical size={18} aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" aria-hidden="true" />}
       </button>
 
       {/* Menu Overlay */}

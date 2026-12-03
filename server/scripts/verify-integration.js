@@ -8,7 +8,16 @@ import { setTimeout as delay } from "node:timers/promises";
 import mongoose from "mongoose";
 import { removeLegacyEnvironmentData } from "./remove-legacy-environments.js";
 
-const origin = "http://localhost:5173";
+async function availablePort() {
+    const probe = createServer();
+    await new Promise((resolve, reject) => probe.once("error", reject).listen(0, "127.0.0.1", resolve));
+    const { port } = probe.address();
+    await new Promise((resolve) => probe.close(resolve));
+    return port;
+}
+
+const runBrowser = process.argv.includes("--browser");
+const origin = runBrowser ? `http://127.0.0.1:${await availablePort()}` : "http://localhost:5173";
 process.env.FRONTEND_URL = origin;
 process.env.NODE_ENV = "test";
 process.env.GOOGLE_CLIENT_ID = "local-oauth-test";
@@ -16,10 +25,7 @@ process.env.GOOGLE_CALLBACK_URL = "http://localhost:5000/api/v1/auth/google/call
 process.env.JWT_SECRET = "local-integration-verification-only";
 process.env.RESEND_API_KEY = "local-unused-verification-placeholder";
 
-const portProbe = createServer();
-await new Promise((resolve) => portProbe.listen(0, "127.0.0.1", resolve));
-const { port } = portProbe.address();
-await new Promise((resolve) => portProbe.close(resolve));
+const port = await availablePort();
 
 const tempRoot = resolve(tmpdir());
 const directory = resolve(await mkdtemp(join(tempRoot, "apishield-verify-")));
@@ -59,6 +65,8 @@ try {
     const { default: ProjectMembership } = await import("../src/models/projectMembership.model.js");
     const { default: Integration } = await import("../src/models/integration.model.js");
     const { default: ApiUsage } = await import("../src/models/apiUsage.model.js");
+    const { default: emailService } = await import("../src/services/email.service.js");
+    emailService.sendVerificationEmail = async () => {};
     const user = await User.create({ name: "Local verifier", email: "verify@example.test", password: "Local test password!" });
     const org = await Organization.create({ name: "Verify", slug: "verify", createdBy: user._id });
     const membership = await Membership.create({ userId: user._id, organizationId: org._id, role: "OWNER", status: "ACTIVE" });
@@ -95,6 +103,40 @@ try {
     assert.equal(validatedCallback.status, 400);
     assert.equal((await validatedCallback.json()).message, "Google authorization code missing.");
 
+    const { default: authService } = await import("../src/services/auth.service.js");
+    const originalGoogleLogin = authService.loginWithGoogle;
+    authService.loginWithGoogle = async (code) => {
+        assert.equal(code, "local-provider-code");
+        return { user: { _id: user._id }, ...await authService.createSession(user._id) };
+    };
+    try {
+        const start = await send("/auth/google/start");
+        assert.equal(start.status, 302);
+        assert.match(start.headers.getSetCookie()[0], /SameSite=Lax/i);
+        const state = new URL(start.headers.get("location")).searchParams.get("state");
+        const code = "local-provider-code";
+        const callback = await send(`/auth/google/callback?${new URLSearchParams({ state, code })}`);
+        assert.equal(callback.status, 302);
+        assert.equal(callback.headers.getSetCookie().length, 0);
+        const target = new URL(callback.headers.get("location"));
+        assert.equal(target.origin, origin);
+        assert.equal(target.pathname, "/oauth/callback");
+        assert.equal(target.search, "");
+        assert.equal(new URLSearchParams(target.hash.slice(1)).get("code"), code);
+        const exchangeOptions = { method: "POST", body: { state, code } };
+        assert.equal((await send("/auth/google/exchange", exchangeOptions)).status, 401);
+        assert.equal((await send("/auth/google/exchange", { ...exchangeOptions, session: cookie(start), requestOrigin: "https://untrusted.example.test" })).status, 403);
+        const exchanged = await send("/auth/google/exchange", { ...exchangeOptions, session: cookie(start) });
+        assert.equal(exchanged.status, 200);
+        const refreshCookie = exchanged.headers.getSetCookie().find((header) => header.startsWith("refreshToken="));
+        assert.match(refreshCookie, /HttpOnly; SameSite=Lax/i);
+        const refreshedOAuth = await send("/auth/refresh", { method: "POST", session: refreshCookie.split(";")[0] });
+        assert.equal(refreshedOAuth.status, 200);
+        assert.equal((await send("/auth/me", { token: (await refreshedOAuth.json()).accessToken })).status, 200);
+    } finally {
+        authService.loginWithGoogle = originalGoogleLogin;
+    }
+
     assert.equal((await fetch(base.replace(/\/api\/v1$/, "/ready"))).status, 200);
 
     const credentials = { email: user.email, password: "Local test password!" };
@@ -122,9 +164,23 @@ try {
     const firstInvitePage = await send(`${invitationsPath}?limit=1`, { token });
     assert.equal(firstInvitePage.status, 200);
     assert.equal(firstInvitePage.headers.get("X-Page-Limit"), "1");
-    assert.equal((await firstInvitePage.json()).data.length, 1);
+    const { data: pendingInvitations } = await firstInvitePage.json();
+    assert.equal(pendingInvitations.length, 1);
     const nextInvitePage = await send(`${invitationsPath}?limit=1&page=2`, { token });
     assert.equal((await nextInvitePage.json()).data.length, 0);
+    const acceptPath = `/invitations/${pendingInvitations[0]._id}/accept`;
+    assert.equal((await send(acceptPath, { method: "POST", token })).status, 403);
+    const invitee = { name: "Invited tester", email: "invited@example.test", password: "Local invitee password!" };
+    assert.equal((await send("/auth/register", { method: "POST", body: invitee })).status, 201);
+    const inviteeLogin = await send("/auth/login", { method: "POST", body: invitee });
+    assert.equal(inviteeLogin.status, 200);
+    const inviteeToken = (await inviteeLogin.json()).accessToken;
+    assert.equal((await send(acceptPath, { method: "POST", token: inviteeToken })).status, 200);
+    assert.equal((await send(acceptPath, { method: "POST", token: inviteeToken })).status, 409);
+    const joined = await send("/organizations", { token: inviteeToken });
+    assert.equal(joined.status, 200);
+    assert.ok((await joined.json()).data.some((item) => item._id === String(org._id)));
+    assert.equal((await send(`${scope}/api-keys`, { token: inviteeToken })).status, 403);
     assert.equal((await send(`${scope}/leave`, { method: "DELETE", token })).status, 409);
     assert.equal((await send(`/organizations/${org._id}/audit-logs?limit=1000`, { token })).status, 400);
 
@@ -155,6 +211,29 @@ try {
     gatewayService.callUpstreamApi = async () => ({ status: 200, data: { fixture: true } });
     const gatewayPath = `${scope}/gateway/upstream/${upstreamId}`;
     assert.equal((await send(gatewayPath, { apiKey })).status, 200);
+
+    const lifecyclePath = `${scope}/api-keys`;
+    const lifecycle = await send(lifecyclePath, { method: "POST", token, body: { name: "Lifecycle key" } });
+    assert.equal(lifecycle.status, 201);
+    const { data: issued } = await lifecycle.json();
+    const keyPath = `${lifecyclePath}/${issued.apiKeyDetails._id}`;
+    const rotated = await send(`${keyPath}/rotate`, { method: "POST", token });
+    assert.equal(rotated.status, 200);
+    const { data: changed } = await rotated.json();
+    assert.equal(changed.apiKeyDetails._id, issued.apiKeyDetails._id);
+    assert.equal((await send(gatewayPath, { apiKey: issued.apiKey })).status, 401);
+    assert.equal((await send(gatewayPath, { apiKey: changed.apiKey })).status, 200);
+    const otherProject = await send(`/organizations/${org._id}/projects`, { method: "POST", token, body: { name: "Isolated project" } });
+    assert.equal(otherProject.status, 201);
+    const otherProjectId = (await otherProject.json()).data._id;
+    assert.equal((await send(gatewayPath.replace(String(project._id), otherProjectId), { apiKey: changed.apiKey })).status, 403);
+    assert.equal((await send(`${keyPath}/revoke`, { method: "POST", token })).status, 200);
+    assert.equal((await send(gatewayPath, { apiKey: changed.apiKey })).status, 401);
+    assert.equal((await send(`${keyPath}/rotate`, { method: "POST", token })).status, 400);
+    assert.equal((await send(`${keyPath}/archive`, { method: "POST", token })).status, 200);
+    assert.equal((await send(`${keyPath}/archive`, { method: "POST", token })).status, 200);
+    assert.equal((await send(keyPath, { method: "DELETE", token })).status, 200);
+    assert.equal((await send(keyPath, { token })).status, 404);
 
     const replacement = await send(`${scope}/api-keys`, { method: "POST", token, body: { name: "Project key" } });
     assert.equal(replacement.status, 201);
@@ -208,6 +287,10 @@ try {
     assert.equal((await send("/auth/me", { token: thirdToken })).status, 401);
     assert.equal((await send("/auth/refresh", { method: "POST", session: cookie(third) })).status, 401);
     console.log("Local integration verified: CORS, sessions, project keys, upstream calls, analytics, legacy cleanup, and project cascade.");
+    if (runBrowser) {
+        const { verifyBrowserJourneys } = await import("../../client/scripts/verify-browser.js");
+        await verifyBrowserJourneys({ origin, backend: new URL(base).origin });
+    }
 } catch (error) {
     throw processError || error;
 } finally {

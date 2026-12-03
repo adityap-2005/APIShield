@@ -1,31 +1,92 @@
-import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
-import DashboardPreview from "./DashboardPreview";
+import LandingActions from "./LandingActions";
+import DottedWave from "./DottedWave";
+
+const SPARSE_DOTS = [
+  { top: "22%", left: "14%", opacity: 0.45 },
+  { top: "18%", right: "18%", opacity: 0.55 },
+  { top: "42%", right: "8%", opacity: 0.35 },
+  { top: "56%", left: "11%", opacity: 0.4 },
+  { top: "62%", right: "14%", opacity: 0.45 },
+  { top: "30%", left: "7%", opacity: 0.28 },
+];
 
 export default function Hero() {
-  const { user } = useAuth();
+
 
   return (
-    <section className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16 lg:px-8 lg:py-24">
-      <div>
-        <h1 className="max-w-xl text-4xl font-bold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-[3.75rem]">
-          Give each project a key for its <span className="text-emerald-400">upstream APIs.</span>
-        </h1>
-        <p className="mt-5 max-w-md text-base leading-relaxed text-gray-300">
-          APIShield validates project keys, forwards requests to your configured upstreams, and records the response status and latency.
-        </p>
-        <div className="mt-7 flex flex-wrap items-center gap-4">
-          <Link to={user ? "/dashboard" : "/register"} className="btn-primary px-4 py-2.5">
-            {user ? "Open console" : "Create account"}
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-          <a href="#how-it-works" className="text-sm font-medium text-gray-300 underline-offset-4 hover:text-white hover:underline">
-            Follow a request
-          </a>
-        </div>
+    <section
+      aria-labelledby="hero-heading"
+      className="landing-hero relative flex items-center justify-center overflow-hidden bg-[#090B0B] px-4 pt-14 pb-36 sm:px-6 sm:pt-16 sm:pb-44 lg:px-8"
+    >
+      {/* Subtle grid background (outer edges visible, center kept near-black) */}
+      <div
+        className="landing-hero-grid pointer-events-none absolute inset-0"
+        aria-hidden="true"
+      />
+
+      {/* Very subtle ambient emerald horizon tint */}
+      <div
+        className="landing-hero-ambient pointer-events-none absolute inset-0"
+        aria-hidden="true"
+      />
+
+      {/* Sparse emerald dots on outer periphery */}
+      <div className="pointer-events-none absolute inset-0 hidden sm:block" aria-hidden="true">
+        {SPARSE_DOTS.map((dot, index) => (
+          <span
+            key={index}
+            className="absolute h-[3px] w-[3px] rounded-full bg-[#00D9A3]"
+            style={{
+              top: dot.top,
+              left: dot.left,
+              right: dot.right,
+              opacity: dot.opacity,
+            }}
+          />
+        ))}
       </div>
-      <DashboardPreview />
+
+      {/* Centered Hero Composition */}
+      <div className="relative z-10 mx-auto w-full max-w-[900px] text-center">
+        <div className="relative mx-auto w-fit px-3 py-4 sm:px-6 sm:py-5">
+          {/* Minimal corner-bracket decorations framing the headline */}
+          <span
+            className="pointer-events-none absolute top-0 left-1 sm:left-0 h-7 w-7 sm:h-9 sm:w-9 border-t border-l border-[#00D9A3]/45"
+            aria-hidden="true"
+          />
+          <span
+            className="pointer-events-none absolute right-1 bottom-0 sm:right-0 h-7 w-7 sm:h-9 sm:w-9 border-b border-r border-[#00D9A3]/45"
+            aria-hidden="true"
+          />
+
+          <h1
+            id="hero-heading"
+            className="font-display-mono font-normal tracking-[-0.03em] text-[#F1F1F1] leading-[1.14] landing-enter"
+            style={{ fontSize: "clamp(1.65rem, 5.6vw, 5.75rem)" }}
+          >
+            <span className="block">Your APIs.</span>
+            <span className="block">
+              Your{" "}
+              <span
+                className="font-editorial text-[#00D9A3] inline-block"
+                style={{ fontSize: "1.12em", lineHeight: 0.95 }}
+              >
+                control.
+              </span>
+            </span>
+            <span className="block">Zero compromise.</span>
+          </h1>
+
+          <p className="font-tech-mono mx-auto mt-6 max-w-[490px] text-[13px] sm:text-[14.5px] leading-[1.65] text-[#A1A1AA] landing-enter landing-enter-delay-1">
+            Centralized API access management, credential protection and usage monitoring — built for developers.
+          </p>
+        </div>
+
+        <LandingActions className="landing-hero-actions landing-enter landing-enter-delay-2" />
+      </div>
+
+      {/* Subtle animated dotted wave mesh near bottom of hero */}
+      <DottedWave />
     </section>
   );
 }

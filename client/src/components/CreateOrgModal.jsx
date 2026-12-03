@@ -58,14 +58,15 @@ export default function CreateOrgModal({ isOpen, onClose }) {
     <Modal isOpen={isOpen} onClose={onClose} title="Create New Workspace">
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="p-3 bg-red-950/60 border border-red-800/60 rounded-md text-red-300 text-xs">
+          <div role="alert" className="p-3 bg-red-950/60 border border-red-800/60 rounded-md text-red-300 text-xs">
             {error}
           </div>
         )}
 
         <div>
-          <label className="label">Workspace Name *</label>
+          <label htmlFor="workspace-create-name" className="label">Workspace Name *</label>
           <input
+            id="workspace-create-name"
             type="text"
             className="input"
             placeholder="e.g. Acme Corp"
@@ -77,8 +78,9 @@ export default function CreateOrgModal({ isOpen, onClose }) {
         </div>
 
         <div>
-          <label className="label">Description (Optional)</label>
+          <label htmlFor="workspace-create-description" className="label">Description (Optional)</label>
           <textarea
+            id="workspace-create-description"
             className="input resize-none h-20"
             placeholder="Brief description of your workspace"
             value={description}
@@ -88,8 +90,9 @@ export default function CreateOrgModal({ isOpen, onClose }) {
         </div>
 
         <div>
-          <label className="label">Website (Optional)</label>
+          <label htmlFor="workspace-create-website" className="label">Website (Optional)</label>
           <input
+            id="workspace-create-website"
             type="url"
             className="input"
             placeholder="https://example.com"

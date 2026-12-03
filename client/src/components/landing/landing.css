@@ -1,0 +1,231 @@
+/* Scoped styles for APIShield Landing Page — does not affect authenticated or auth pages */
+
+.apishield-landing,
+.overview-shell,
+.workspace-sidebar {
+  --landing-bg: #090b0b;
+  --landing-bg-secondary: #101212;
+  --landing-card: #121414;
+  --landing-border: #252828;
+  --landing-text: #f1f1f1;
+  --landing-muted: #a1a1aa;
+  --landing-accent: #00d9a3;
+
+  --font-display-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-editorial: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-sans-body: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-tech-mono: "Geist Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+}
+
+.apishield-landing {
+  background-color: var(--landing-bg);
+  color: var(--landing-text);
+  font-family: var(--font-sans-body);
+  overflow-x: clip;
+}
+
+.apishield-landing .font-display-mono {
+  font-family: var(--font-display-mono);
+}
+
+.apishield-landing .font-editorial {
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.apishield-landing .font-tech-mono {
+  font-family: var(--font-tech-mono);
+}
+
+.apishield-landing .font-sans-body {
+  font-family: var(--font-sans-body);
+}
+
+/* Subtle technical grid background for hero — masked so center remains near-black */
+.apishield-landing .landing-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.9) 55%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 50% 45%, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.9) 55%, transparent 100%);
+}
+
+/* Subtle grid texture inside the final CTA box */
+.apishield-landing .landing-cta-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Subtle hero ambient horizon tint (restrained, keeps center #090B0B black) */
+.apishield-landing .landing-hero-ambient {
+  background: radial-gradient(
+    ellipse 70% 35% at 50% 100%,
+    rgba(0, 217, 163, 0.055) 0%,
+    rgba(0, 217, 163, 0.015) 50%,
+    transparent 80%
+  );
+}
+
+/* Restrained entrance animation for hero copy */
+@keyframes landingFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.apishield-landing .landing-enter {
+  animation: landingFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.apishield-landing .landing-enter-delay-1 {
+  animation-delay: 80ms;
+}
+
+.apishield-landing .landing-enter-delay-2 {
+  animation-delay: 150ms;
+}
+
+.apishield-landing .landing-enter-delay-3 {
+  animation-delay: 220ms;
+}
+
+/* Primary emerald button — scoped to landing page */
+.apishield-landing .landing-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 6px;
+  background-color: #00d9a3;
+  color: #090b0b;
+  font-weight: 500;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.apishield-landing .landing-btn-primary:hover {
+  background-color: #16e6b2;
+}
+
+.apishield-landing .landing-btn-primary:active {
+  background-color: #00c492;
+}
+
+/* Secondary dark outline button — scoped to landing page */
+.apishield-landing .landing-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 6px;
+  border: 1px solid #252828;
+  background-color: transparent;
+  color: #f1f1f1;
+  font-weight: 400;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.apishield-landing .landing-btn-secondary:hover {
+  border-color: #3a3f3f;
+  background-color: #121414;
+}
+
+/* Architecture diagram request path travelling dot */
+.apishield-landing .arch-pulse-dot {
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apishield-landing .landing-enter,
+  .apishield-landing .landing-enter-delay-1,
+  .apishield-landing .landing-enter-delay-2,
+  .apishield-landing .landing-enter-delay-3 {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .apishield-landing .landing-reveal {
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .apishield-landing .arch-pulse-dot {
+    display: none !important;
+  }
+}
+
+.apishield-landing :is(section[id], figure[id], details[id]) { scroll-margin-top: 5.25rem; }
+.apishield-landing :is(a, button, summary):focus-visible { outline: 2px solid var(--landing-accent); outline-offset: 4px; }
+.apishield-landing .landing-hero { min-height: 86svh; }
+.apishield-landing .landing-shell { width: min(89%, 1200px); margin-inline: auto; }
+.apishield-landing .landing-actions { display: flex; flex-wrap: wrap; gap: 0.85rem; }
+.apishield-landing .landing-actions > a { min-height: 44px; padding: 0.6rem 1.25rem; font-size: 0.875rem; }
+.apishield-landing .landing-hero-actions { justify-content: center; margin-top: 1.5rem; }
+.apishield-landing .landing-kicker { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.7rem; color: var(--landing-accent); font: 0.75rem var(--font-tech-mono); text-transform: uppercase; }
+.apishield-landing .landing-kicker::before { content: ""; width: 1.8rem; height: 1px; background: currentColor; }
+.apishield-landing .landing-heading { font: 400 clamp(1.4rem, 2.65vw, 2.25rem)/1.22 var(--font-display-mono); letter-spacing: -0.055em; }
+.apishield-landing .landing-description, .apishield-landing .landing-feature p { color: var(--landing-muted); font-size: 0.875rem; line-height: 1.55; }
+.apishield-landing .landing-description { margin-top: 0.85rem; max-width: 44ch; }
+.apishield-landing .landing-why { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: center; gap: clamp(1.5rem, 4vw, 4rem); margin-top: clamp(2.75rem, 6vw, 5rem); }
+.apishield-landing .landing-benefits { margin-top: 0.9rem; display: grid; gap: 0.35rem; font-size: 0.875rem; }
+.apishield-landing .landing-benefits li { display: flex; align-items: center; gap: 0.6rem; }
+.apishield-landing :is(.landing-benefits, .landing-feature) svg { color: var(--landing-accent); flex: none; }
+.apishield-landing .landing-diagram { position: relative; isolation: isolate; display: grid; grid-template-columns: 27% 19% 27%; grid-template-rows: repeat(3, 1fr); justify-content: space-between; align-items: center; min-height: 220px; padding: 1rem; border: 1px solid var(--landing-border); border-radius: 14px; }
+.apishield-landing .landing-diagram-lines { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.apishield-landing .landing-node { display: flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 42px; padding: 0.35rem; border: 1px solid var(--landing-border); border-radius: 8px; background: var(--landing-bg-secondary); text-align: center; font-size: clamp(0.66rem, 1.1vw, 0.8rem); line-height: 1.22; }
+.apishield-landing .landing-node svg { width: 17px; height: 17px; flex: none; }
+.apishield-landing .landing-node-client { grid-area: 2 / 1; }
+.apishield-landing .landing-node-gateway { grid-area: 2 / 2; flex-direction: column; padding-block: 0.8rem; border-color: var(--landing-accent); }
+.apishield-landing .landing-node-credentials { grid-area: 1 / 3; }
+.apishield-landing .landing-node-external { grid-area: 2 / 3; }
+.apishield-landing .landing-node-analytics { grid-area: 3 / 3; }
+.apishield-landing .arch-pulse-dot { animation: landingRequest 4.6s linear infinite; }
+@keyframes landingRequest {
+  0%, 48% { offset-distance: 0%; opacity: 0; }
+  55% { opacity: 0.85; }
+  90% { opacity: 0.85; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+.apishield-landing .landing-features { margin-top: clamp(3rem, 6vw, 5rem); }
+.apishield-landing .landing-features .landing-heading { max-width: 31ch; }
+.apishield-landing .landing-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.15rem; }
+.apishield-landing .landing-feature { display: flex; align-items: flex-start; gap: 0.9rem; padding: clamp(1rem, 2vw, 1.45rem); background: var(--landing-card); border: 1px solid var(--landing-border); border-radius: 9px; transition: border-color 180ms, background-color 180ms; }
+.apishield-landing .landing-feature:hover { background: #151717; border-color: #3b4441; }
+.apishield-landing .landing-feature h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.4rem; }
+.apishield-landing .landing-docs { margin-top: 1.15rem; }
+.apishield-landing .landing-docs summary { width: fit-content; cursor: pointer; padding-block: 0.5rem; color: var(--landing-muted); font-size: 0.875rem; }
+.apishield-landing .landing-docs[open] summary { margin-bottom: 0.5rem; }
+.apishield-landing .landing-cta { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-block: clamp(2rem, 4vw, 3.5rem); padding: clamp(1.25rem, 3.5vw, 3rem); border: 1px solid var(--landing-border); border-radius: 14px; background-color: #0c100f; }
+.apishield-landing .landing-cta .landing-actions { flex-shrink: 0; }
+.apishield-landing .landing-reveal[data-visible="true"] { animation: landingFadeUp 0.55s ease-out both; }
+@media (max-width: 900px) {
+  .apishield-landing .landing-cta { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 767px) {
+  .apishield-landing .landing-why { grid-template-columns: minmax(0, 1fr); }
+  .apishield-landing .landing-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 479px) {
+  .apishield-landing .landing-hero { min-height: 75svh; }
+  .apishield-landing .landing-actions { flex-direction: column; align-items: stretch; width: 100%; }
+  .apishield-landing .landing-hero-actions { width: min(100%, 17rem); margin-inline: auto; }
+  .apishield-landing .landing-feature-grid { grid-template-columns: minmax(0, 1fr); }
+  .apishield-landing .landing-diagram { padding-inline: 0.45rem; }
+  .apishield-landing .landing-node { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .apishield-landing *, .apishield-landing *::before, .apishield-landing *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+}
+
+.apishield-landing .landing-node-gateway > svg { width: 2rem; height: 2rem; }
