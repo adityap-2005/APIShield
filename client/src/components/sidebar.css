@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--landing-bg-secondary);
+  background: #0c0e0e;
   color: var(--landing-text);
   border-right: 1px solid var(--landing-border);
   font-family: var(--font-sans-body);
@@ -14,7 +14,7 @@
   align-items: center;
   justify-content: space-between;
   height: 63px;
-  padding: 0 22px 0 27px;
+  padding: 0 13px 0 20px;
   border-bottom: 1px solid var(--landing-border);
 }
 
@@ -26,7 +26,7 @@
 .workspace-sidebar-group > p {
   padding: 0 18px 5px;
   color: var(--landing-muted);
-  font: 0.7rem var(--font-tech-mono);
+  font: 0.625rem var(--font-tech-mono);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -40,14 +40,14 @@
   padding: 8px 18px;
   border: 1px solid transparent;
   border-radius: 8px;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   transition: color 150ms, background-color 150ms;
 }
 
 .workspace-sidebar-link > svg { width: 20px; height: 20px; color: var(--landing-muted); }
 .workspace-sidebar-link:hover { background: var(--landing-card); }
-.workspace-sidebar-link.is-active { color: var(--landing-accent); background: rgb(0 217 163 / 9%); }
+.workspace-sidebar-link.is-active { color: var(--landing-accent); background: #0d2920; }
 .workspace-sidebar-link.is-active > svg { color: inherit; }
 
 .workspace-sidebar-link.is-active::before {
@@ -64,20 +64,20 @@
 .workspace-sidebar.is-collapsed .workspace-sidebar-nav { padding-inline: 8px; }
 .workspace-sidebar.is-collapsed .workspace-sidebar-link { justify-content: center; padding-inline: 0; }
 .workspace-sidebar-profile { flex: none; padding: 14px 22px; border-top: 1px solid var(--landing-border); }
-.workspace-sidebar-profile-trigger { display: flex; width: 100%; gap: 12px; min-height: 52px; }
-.workspace-sidebar-profile-trigger > div:first-child { width: 38px; height: 38px; background: var(--landing-card); border-color: var(--landing-border); }
-.workspace-sidebar-profile-label { flex: 1; min-width: 0; text-align: left; }
-.workspace-sidebar-profile-label > div:first-child { font-size: 14px; }
-.workspace-sidebar-profile-label > div:last-child { font-size: 12px; margin-top: 4px; color: var(--landing-muted); }
-.workspace-sidebar-profile-trigger > svg { flex: none; color: var(--landing-muted); }
+.workspace-sidebar-profile-summary { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.workspace-sidebar-profile-avatar { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: rgb(0 217 163 / 10%); color: var(--landing-accent); font: 500 0.75rem var(--font-tech-mono); }
+.workspace-sidebar-profile-label { flex: 1; min-width: 0; }
+.workspace-sidebar-profile-label > div:first-child { font-size: 0.75rem; }
+.workspace-sidebar-profile-label > div:last-child { font-size: 0.6875rem; margin-top: 3px; color: var(--landing-muted); }
 
-.workspace-sidebar-profile > div > div.absolute {
-  top: auto;
-  bottom: calc(100% + 8px);
-  left: 0;
-  right: auto;
-  width: min(256px, calc(90vw - 44px));
-  margin-top: 0;
-  background: var(--landing-card);
-  border-color: var(--landing-border);
+.workspace-shell {
+  --landing-bg: #090b0b;
+  --landing-card: #121414;
+  --landing-border: #252828;
+  --landing-text: #f1f1f1;
+  --landing-muted: #a1a1aa;
+  --landing-accent: #00d9a3;
+  --font-display-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans-body: "Geist", "Inter", system-ui, sans-serif;
+  --font-tech-mono: "Geist Mono", "IBM Plex Mono", ui-monospace, monospace;
 }

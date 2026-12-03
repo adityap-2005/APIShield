@@ -49,7 +49,7 @@ export default function Layout() {
   }
 
   return (
-    <div className={`flex h-screen overflow-hidden bg-shield-bg text-white font-sans antialiased selection:bg-emerald-600/30 selection:text-emerald-300 ${isOverview ? "overview-shell" : ""}`}>
+    <div className={`workspace-shell flex h-screen overflow-hidden bg-shield-bg text-white font-sans antialiased selection:bg-emerald-600/30 selection:text-emerald-300 ${isOverview ? "overview-shell" : ""}`}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-emerald-300 focus:px-4 focus:py-2 focus:text-black">
         Skip to workspace content
       </a>

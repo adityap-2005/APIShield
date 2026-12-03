@@ -228,4 +228,4 @@
   .apishield-landing *, .apishield-landing *::before, .apishield-landing *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
 }
 
-.apishield-landing .landing-node-gateway > svg { width: 2rem; height: 2rem; }
+.apishield-landing .landing-node-gateway > .brand-symbol { width: clamp(2rem, 4vw, 2.5rem); height: auto; }

@@ -1,0 +1,37 @@
+.brand-logo {
+  --brand-height: 28px;
+  --brand-badge-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.brand-logo-sm { --brand-height: 22px; --brand-badge-size: 9px; }
+.brand-logo-lg { --brand-height: 32px; }
+.brand-logo-xl { --brand-height: 36px; }
+
+.brand-logo > img {
+  display: block;
+  flex: none;
+  height: var(--brand-height);
+  width: auto;
+  max-width: none;
+}
+
+.brand-logo > .brand-logo-wordmark { height: calc(var(--brand-height) * 0.45); }
+
+.brand-symbol { display: block; flex: none; object-fit: contain; }
+
+.brand-logo-badge {
+  padding: 3px 5px;
+  border: 1px solid rgb(0 217 163 / 22%);
+  border-radius: 4px;
+  color: #00d9a3;
+  background: rgb(0 217 163 / 7%);
+  font: var(--brand-badge-size)/1 "Geist Mono", "IBM Plex Mono", monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}

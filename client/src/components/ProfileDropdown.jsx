@@ -17,7 +17,6 @@ import {
   Building2,
   LogOut,
   ChevronDown,
-  EllipsisVertical,
   Shield,
 } from "lucide-react";
 
@@ -94,28 +93,40 @@ export default function ProfileDropdown({ placement } = {}) {
     }
   };
 
+  if (inSidebar) {
+    return (
+      <div className="workspace-sidebar-profile-summary">
+        <span className="workspace-sidebar-profile-avatar" aria-hidden="true">{initials}</span>
+        <div className="workspace-sidebar-profile-label">
+          <div className="truncate">{displayName}</div>
+          <div className="truncate">{displayRole}</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative" ref={dropdownRef}>
       {logoutError && <p role="alert">{logoutError}</p>}
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-2 p-1 rounded-lg hover:bg-white/5 transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${inSidebar ? "workspace-sidebar-profile-trigger" : ""}`}
+        className={`flex items-center gap-2 p-1 rounded-lg hover:bg-white/5 transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500/40 ${placement === "header" ? "workspace-header-profile" : ""}`}
         aria-label="User Menu"
         aria-expanded={isOpen}
       >
         <div className="w-7 h-7 rounded-full bg-slate-800 border border-white/10 text-emerald-400 flex items-center justify-center text-xs font-bold font-mono shrink-0">
           {initials}
         </div>
-        <div className={inSidebar ? "workspace-sidebar-profile-label" : "text-left hidden sm:block max-w-[130px]"}>
+        <div className={placement === "header" ? "sr-only" : "text-left hidden sm:block max-w-[130px]"}>
           <div className="text-xs font-medium text-white leading-tight truncate">
             {displayName}
           </div>
           <div className="text-[10px] text-gray-400 leading-tight truncate">
-            {inSidebar ? user?.email : displayRole}
+            {displayRole}
           </div>
         </div>
-        {inSidebar ? <EllipsisVertical size={18} aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" aria-hidden="true" />}
+        {placement !== "header" && <ChevronDown className="w-3.5 h-3.5 text-gray-400 shrink-0" aria-hidden="true" />}
       </button>
 
       {/* Menu Overlay */}

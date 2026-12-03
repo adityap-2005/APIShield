@@ -164,7 +164,7 @@
   font-weight: 600;
 }
 
-.auth-redesign .auth-node-hub > .auth-hub-logo { width: 45%; }
+.auth-redesign .auth-node-hub > .auth-hub-logo { width: 45%; max-width: 56px; height: auto; }
 
 .auth-redesign .auth-panel {
   display: grid;

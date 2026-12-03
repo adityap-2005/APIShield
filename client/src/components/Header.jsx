@@ -63,16 +63,17 @@ function getContextVisibility(pathname) {
 
 export default function Header({ onMobileMenuToggle, isOverview }) {
   const location = useLocation();
-  const { showProject, showIntegration } = getContextVisibility(location.pathname);
+  const { showProject: showRouteProject, showIntegration } = getContextVisibility(location.pathname);
+  const showProject = showRouteProject || isOverview;
 
   return (
-    <header className={`h-14 bg-[#0a0d14] border-b border-white/10 px-3 sm:px-5 flex items-center justify-between shrink-0 sticky top-0 z-30 select-none ${isOverview ? "overview-header" : ""}`}>
+    <header className="workspace-header h-14 bg-[#0a0d14] border-b border-white/10 px-3 sm:px-5 flex items-center justify-between shrink-0 sticky top-0 z-30 select-none">
       {/* Left Area: Mobile Hamburger + Context Bar */}
       <div className="flex flex-1 items-center gap-1 sm:gap-1.5 py-1 min-w-0">
         {/* Mobile Hamburger Toggle */}
         <button
           onClick={onMobileMenuToggle}
-          className="p-1.5 rounded-md border border-white/10 bg-[#0e131f] text-gray-400 hover:text-white hover:border-white/20 lg:hidden transition-colors shrink-0 mr-1"
+          className="workspace-mobile-menu p-1.5 rounded-md border border-white/10 bg-[#0e131f] text-gray-400 hover:text-white hover:border-white/20 lg:hidden transition-colors shrink-0 mr-1"
           aria-label="Open navigation menu"
         >
           <Menu className="w-4 h-4" />
@@ -105,7 +106,7 @@ export default function Header({ onMobileMenuToggle, isOverview }) {
       </div>
 
       <div className="flex shrink-0 ml-2">
-        <ProfileDropdown />
+        <ProfileDropdown placement="header" />
       </div>
     </header>
   );

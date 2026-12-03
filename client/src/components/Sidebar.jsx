@@ -4,7 +4,7 @@ import ProfileDropdown from "./ProfileDropdown";
 import "./sidebar.css";
 import BrandLogo, { BrandSymbol } from "./BrandLogo";
 import {
-  LayoutDashboard,
+  House,
   FolderKanban,
   Blocks,
   Server,
@@ -35,7 +35,7 @@ export default function Sidebar({
   const getHref = (path) => (orgId ? `/org/${orgId}${path}` : path);
 
   const mainItems = [
-    { to: orgId ? `/org/${orgId}` : "/overview", label: "Overview", icon: LayoutDashboard, exact: true },
+    { to: orgId ? `/org/${orgId}` : "/overview", label: "Overview", icon: House, exact: true },
     { to: getHref("/projects"), label: "Projects", icon: FolderKanban },
     { to: getHref("/integrations"), label: "Integrations", icon: Blocks },
     {
@@ -97,7 +97,7 @@ export default function Sidebar({
           </button>
         ) : (
           <>
-            <BrandLogo size="lg" to="/" />
+            <BrandLogo size="lg" badge="Console" to="/" />
 
             <div className="workspace-sidebar-controls">
               <button
@@ -143,7 +143,7 @@ export default function Sidebar({
     <>
       {/* Desktop Permanent Static Sidebar */}
       <aside
-        className={`hidden lg:block shrink-0 transition-all duration-200 ${isCollapsed ? "w-16" : "w-[274px]"
+        className={`hidden lg:block shrink-0 transition-all duration-200 ${isCollapsed ? "w-16" : "w-[256px]"
           } h-screen`}
       >
         {sidebarContent}
@@ -156,7 +156,7 @@ export default function Sidebar({
             className="fixed inset-0 bg-black/80 backdrop-blur-xs transition-opacity"
             onClick={() => setIsMobileOpen(false)}
           />
-          <div className="relative w-[274px] max-w-[90vw] h-full shadow-2xl z-10">
+          <div className="relative w-[256px] max-w-[90vw] h-full shadow-2xl z-10">
             {sidebarContent}
           </div>
         </div>
