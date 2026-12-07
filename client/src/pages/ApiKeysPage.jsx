@@ -1,3 +1,5 @@
+import SearchField from "../components/SearchField";
+import "./keys/keys.css";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
 /**
@@ -8,7 +10,7 @@ import { useListPagination } from "../utils/useListPagination";
  */
 
 import { useState, useEffect, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import projectsApi from "../api/projects";
 import apiKeysApi from "../api/apiKeys";
@@ -28,9 +30,31 @@ import {
   RefreshCw,
   Archive,
   AlertTriangle,
+  ShieldOff,
+  Trash2,
+  Zap,
 } from "lucide-react";
 
+const keyFilters = ["All", "Active", "Revoked", "Expired", "Archived"];
+
+function keyStatus(key, now) {
+  if (key.status === "ACTIVE") return key.expiresAt && Date.parse(key.expiresAt) <= now ? "Expired" : "Active";
+  return { REVOKED: "Revoked", EXPIRED: "Expired", ARCHIVED: "Archived" }[key.status] ?? "Unknown";
+}
+
+function formatKeyDate(value, fallback, includeTime = false) {
+  if (!value || !Number.isFinite(Date.parse(value))) return fallback;
+  const date = new Date(value);
+  return includeTime ? date.toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : date.toLocaleDateString();
+}
+
 export default function ApiKeysPage() {
+  const { activeOrg, activeProject } = useOrg();
+  const [params] = useSearchParams();
+  return <ScopedApiKeys key={JSON.stringify([activeOrg?._id, params.get("projectId") || activeProject?._id])} />;
+}
+
+function ScopedApiKeys() {
   const { activeOrg, activeProject } = useOrg();
   const [searchParams] = useSearchParams();
 
@@ -41,6 +65,8 @@ export default function ApiKeysPage() {
   const keyRequest = useRef(0);
   const selectedProjectId = searchParams.get("projectId") || activeProject?._id || projects[0]?._id || "";
   const [apiKeys, setApiKeys] = useState([]);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("All");
 
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadingKeys, setLoadingKeys] = useState(false);
@@ -52,6 +78,7 @@ export default function ApiKeysPage() {
   const [createdSecret, setCreatedSecret] = useState(null);
   const [secretAction, setSecretAction] = useState("generated");
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   // Form State
   const [keyName, setKeyName] = useState("");
@@ -127,6 +154,7 @@ export default function ApiKeysPage() {
 
   const handleGenerateKey = async (e) => {
     e.preventDefault();
+    if (submitting || !canManage) return;
     if (!keyName.trim()) {
       setModalError("Key name is required.");
       return;
@@ -196,8 +224,7 @@ export default function ApiKeysPage() {
           setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
           await loadApiKeys(selectedProjectId);
         } catch (err) {
-          setError(err.response?.data?.message || err.message || "Failed to rotate API key.");
-          setConfirmState((prev) => ({ ...prev, loading: false }));
+          setConfirmState((prev) => ({ ...prev, loading: false, error: err.response?.data?.message || err.message || "Failed to rotate API key." }));
         }
       },
     });
@@ -207,6 +234,7 @@ export default function ApiKeysPage() {
     setShowGenerateModal(false);
     setCreatedSecret(null);
     setCopiedSecret(false);
+    setCopyFailed(false);
   };
 
   const handleRevokeKey = (keyItem) => {
@@ -223,8 +251,7 @@ export default function ApiKeysPage() {
           setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
           await loadApiKeys(selectedProjectId);
         } catch (err) {
-          setError(err.response?.data?.message || "Failed to revoke API key.");
-          setConfirmState((prev) => ({ ...prev, loading: false }));
+          setConfirmState((prev) => ({ ...prev, loading: false, error: err.response?.data?.message || "Failed to revoke API key." }));
         }
       },
     });
@@ -245,8 +272,7 @@ export default function ApiKeysPage() {
           setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
           await loadApiKeys(selectedProjectId);
         } catch (err) {
-          setError(err.response?.data?.message || "Failed to archive API key.");
-          setConfirmState((prev) => ({ ...prev, loading: false }));
+          setConfirmState((prev) => ({ ...prev, loading: false, error: err.response?.data?.message || "Failed to archive API key." }));
         }
       },
     });
@@ -284,8 +310,9 @@ export default function ApiKeysPage() {
     }
   }
 
-  function confirmDeleteKey() {
-    const { _id, orgId, projectId, name } = selectedKeyDetails;
+  function confirmDeleteKey(key = selectedKeyDetails) {
+    if (!canManage || key?.status !== "ARCHIVED") return;
+    const { _id, orgId, projectId, name } = key;
     setSelectedKeyDetails(null);
     setConfirmState({
       isOpen: true,
@@ -308,297 +335,108 @@ export default function ApiKeysPage() {
     });
   }
 
-  const currentProject = projects.find((p) => p._id === selectedProjectId);
+  const currentProject = projects.find((project) => project._id === selectedProjectId);
   const canManage = canManageApiKeys(currentProject);
+  const counts = Object.fromEntries(keyFilters.map((state) => [state, 0]));
+  counts.All = apiKeys.length;
+  const now = Date.now();
+  for (const key of apiKeys) {
+    const state = keyStatus(key, now);
+    if (state in counts) counts[state] += 1;
+  }
+  const rotated = apiKeys.filter((key) => {
+    const timestamp = Date.parse(key.lastRotatedAt ?? key.rotatedAt);
+    return timestamp >= now - 30 * 86400000 && timestamp <= now;
+  }).length;
+  const term = query.trim().toLowerCase();
+  const filtered = apiKeys.filter((key) => (filter === "All" || keyStatus(key, now) === filter) &&
+    (!term || [key.name, key.publicKeyId].some((value) => value?.toLowerCase().includes(term))));
+  const pagination = useListPagination(filtered, JSON.stringify([selectedProjectId, filter, term]));
+  const available = selectedProjectId && !loadingProjects && !loadingKeys && !error && !keyLoadError;
+  const metrics = [
+    [KeyRound, "Total API Keys", counts.All, "Across this project"],
+    [Zap, "Active Keys", counts.Active, "Currently active"],
+    [RefreshCw, "Rotated Keys", rotated, "In the last 30 days"],
+    [ShieldOff, "Revoked Keys", counts.Revoked, "No longer valid"],
+  ];
 
-  const listPagination = useListPagination(apiKeys, activeOrg?._id + ":" + selectedProjectId);
-
-  if (loadingProjects) {
-    return <LoadingSpinner message="Loading workspace projects..." />;
+  function openGenerate() {
+    setCreatedSecret(null);
+    setCopiedSecret(false);
+    setCopyFailed(false);
+    setModalError("");
+    setSecretAction("generated");
+    setShowGenerateModal(true);
   }
 
   return (
-    <div className="space-y-6">
-      <ListPagination pagination={listPagination} label="API keys" />
-      {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="keys-ui">
+      <header className="keys-header">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            API Keys
-          </h1>
-          <p className="text-xs text-gray-400 mt-1">
-            Credentials used to authenticate and authorize client application traffic.
-          </p>
+          <nav aria-label="Breadcrumb"><span>{currentProject?.name || "Project"}</span><span aria-hidden="true">/</span><span aria-current="page">API Keys</span></nav>
+          <h1>API Keys</h1>
+          <p>Credentials used to authenticate and authorize client application traffic.</p>
         </div>
-
-        {canManage && (
-          <button
-            onClick={() => {
-              setCreatedSecret(null);
-              setSecretAction("generated");
-              setShowGenerateModal(true);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#10b981] hover:bg-emerald-400 text-black font-semibold text-xs transition-colors shadow-sm shadow-emerald-500/20 self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Generate API Key</span>
-          </button>
-        )}
+        {canManage && <button type="button" className="keys-button keys-primary" onClick={openGenerate}><Plus size={16} aria-hidden="true" />Generate API Key</button>}
+      </header>
+      <section className="keys-metrics" aria-label="API key statistics">
+        {metrics.map(([Icon, label, value, description]) => (
+          <article className="keys-card keys-metric" key={label}>
+            <span className="keys-icon"><Icon size={22} strokeWidth={1.7} aria-hidden="true" /></span>
+            <div><h2>{label}</h2><strong>{available ? value : "—"}</strong><p>{description}</p></div>
+          </article>
+        ))}
+      </section>
+      <div className="keys-toolbar">
+        <div className="keys-filters" aria-label="Key status filters">
+          {keyFilters.map((state) => <button type="button" key={state} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state} ({available ? counts[state] : "—"})</button>)}
+        </div>
+        <div className="keys-search"><SearchField label="Search API keys" value={query} onChange={setQuery} /></div>
       </div>
-
-      {error && <ErrorMessage message={error} />}
-
-      {/* ── API KEYS TABLE ─────────────────────────────────────────────────── */}
-      {loadingKeys ? (
-        <LoadingSpinner message="Loading API keys..." />
-      ) : keyLoadError ? (
-        <ErrorMessage message={keyLoadError} onRetry={() => loadApiKeys(selectedProjectId)} />
-      ) : apiKeys.length === 0 ? (
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4">
-            <KeyRound className="w-6 h-6" />
+      {loadingProjects || loadingKeys ? <LoadingSpinner message={loadingProjects ? "Loading workspace projects..." : "Loading API keys..."} />
+        : error ? <ErrorMessage message={error} onRetry={loadProjects} />
+        : keyLoadError ? <ErrorMessage message={keyLoadError} onRetry={() => loadApiKeys(selectedProjectId)} />
+        : !filtered.length ? (
+          <div className="keys-card keys-empty">
+            <span className="keys-icon"><KeyRound size={22} aria-hidden="true" /></span>
+            <h2>{!selectedProjectId ? "Select a project" : term || filter !== "All" ? "No matching API keys" : "No API keys yet"}</h2>
+            {term || filter !== "All" ? <button type="button" className="keys-button" onClick={() => { setQuery(""); setFilter("All"); }}>Clear filters</button>
+              : canManage && <button type="button" className="keys-button keys-primary" onClick={openGenerate}>Generate API Key</button>}
           </div>
-          <h3 className="text-sm font-bold text-white mb-1">{selectedProjectId ? "No API keys yet" : "Select a project"}</h3>
-          <p className="text-xs text-gray-400 max-w-md mx-auto mb-6">
-            {selectedProjectId ? "Generate a key to authenticate this project’s gateway requests." : "Choose a project in the header to see its API keys."}
-          </p>
-          {canManage && (
-            <button
-              onClick={() => {
-                setCreatedSecret(null);
-                setShowGenerateModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#10b981] hover:bg-emerald-400 text-black font-semibold text-xs transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Generate API Key</span>
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
-          {/* Mobile Card List View (< 640px) */}
-          <div className="sm:hidden divide-y divide-white/5">
-            {listPagination.items.map((k) => {
-              const isRevoked = k.status === "REVOKED";
-              const isExpired = k.status === "EXPIRED" || (k.status === "ACTIVE" && Boolean(k.expiresAt) && new Date(k.expiresAt) <= new Date());
-              const isArchived = k.status === "ARCHIVED";
-              const isActive = k.status === "ACTIVE" && !isExpired;
-              const safeKeyDisplay = k.publicKeyId || "Identifier unavailable";
-              const statusLabel = isActive
-                ? "ACTIVE"
-                : isRevoked
-                ? "REVOKED"
-                : isExpired
-                ? "EXPIRED"
-                : isArchived
-                ? "ARCHIVED"
-                : k.status || "UNKNOWN";
-
-              return (
-                <div key={k._id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="font-semibold text-white text-xs"><button type="button" className="text-left underline decoration-dotted" onClick={() => openKeyDetails(k)}>{k.name}</button></h4>
-                      <p className="text-[11px] text-gray-400 font-mono mt-0.5">{safeKeyDisplay}</p>
-                    </div>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
-                        isActive
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                          : isRevoked
-                          ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                          : isArchived
-                          ? "bg-slate-500/10 text-slate-400 border border-slate-500/20"
-                          : isExpired
-                          ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                          : "bg-gray-500/10 text-gray-400 border border-gray-500/20"
-                      }`}
-                    >
-                      {statusLabel}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-gray-400 pt-1 border-t border-white/5">
-                    <div>
-                      <span className="text-gray-500 block text-[10px]">Created:</span>
-                      <span>{k.createdAt ? new Date(k.createdAt).toLocaleDateString() : "Active"}</span>
-                    </div>
-                    <div>
-                      <span className="text-gray-500 block text-[10px]">Last Used:</span>
-                      <span>{k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleTimeString() : "Never"}</span>
-                    </div>
-                  </div>
-
-                  {canManage && (
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/5">
-                      {isActive && (
-                        <>
-                          <button
-                            onClick={() => handleRotateKey(k)}
-                            className="px-2.5 py-1 rounded-md bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 text-amber-400 text-xs font-mono inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>Rotate</span>
-                          </button>
-                          <button
-                            onClick={() => handleRevokeKey(k)}
-                            className="px-2.5 py-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 text-xs font-mono inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Ban className="w-3 h-3" />
-                            <span>Revoke</span>
-                          </button>
-                        </>
-                      )}
-                      {!isArchived && (
-                        <button
-                          onClick={() => handleArchiveKey(k)}
-                          className="px-2.5 py-1 rounded-md bg-slate-500/10 hover:bg-slate-500/20 border border-slate-500/20 text-slate-300 text-xs font-mono inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Archive className="w-3 h-3" />
-                          <span>Archive</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop Table View (>= 640px) */}
-          <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse min-w-[700px]">
-              <thead>
-                <tr className="border-b border-white/10 bg-white/[0.02] text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-                  <th className="px-4 py-3 font-medium">KEY NAME</th>
-                  <th className="px-4 py-3 font-medium">CREATED</th>
-                  <th className="px-4 py-3 font-medium">LAST USED</th>
-                  <th className="px-4 py-3 font-medium">EXPIRES</th>
-                  <th className="px-4 py-3 font-medium">LAST ROTATED</th>
-                  <th className="px-4 py-3 font-medium">STATUS</th>
-                  {canManage && <th className="px-4 py-3 font-medium text-right">ACTIONS</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {listPagination.items.map((k) => {
-                  const isRevoked = k.status === "REVOKED";
-                  const isExpired = k.status === "EXPIRED" || (k.status === "ACTIVE" && Boolean(k.expiresAt) && new Date(k.expiresAt) <= new Date());
-                  const isArchived = k.status === "ARCHIVED";
-                  const isActive = k.status === "ACTIVE" && !isExpired;
-
-                  // Safe key display
-                  const safeKeyDisplay = k.publicKeyId || "Identifier unavailable";
-                  const statusLabel = isActive
-                    ? "ACTIVE"
-                    : isRevoked
-                      ? "REVOKED"
-                      : isExpired
-                        ? "EXPIRED"
-                        : isArchived
-                          ? "ARCHIVED"
-                          : k.status || "UNKNOWN";
-
-                  return (
-                    <tr key={k._id} className="hover:bg-white/[0.02] transition-colors">
-                      {/* Key Name + Safe Identifier */}
-                      <td className="px-4 py-3.5">
-                        <div>
-                          <div className="font-semibold text-white text-xs"><button type="button" className="text-left underline decoration-dotted" onClick={() => openKeyDetails(k)}>{k.name}</button></div>
-                          <div className="text-[11px] text-gray-500 font-mono flex items-center gap-1.5 mt-0.5">
-                            <span>{safeKeyDisplay}</span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Created */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : "Active"}
-                      </td>
-
-                      {/* Last Used */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleTimeString() : "Never"}
-                      </td>
-
-                      {/* Expiration */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {k.expiresAt ? new Date(k.expiresAt).toLocaleDateString() : "Never"}
-                      </td>
-
-                      {/* Last Rotated */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {k.lastRotatedAt || k.rotatedAt
-                          ? new Date(k.lastRotatedAt || k.rotatedAt).toLocaleString()
-                          : "Never"}
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-4 py-3.5 font-mono">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                            isActive
-                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                              : isRevoked
-                              ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                              : isArchived
-                              ? "bg-slate-500/10 text-slate-400 border border-slate-500/20"
-                              : isExpired
-                              ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                              : "bg-gray-500/10 text-gray-400 border border-gray-500/20"
-                          }`}
-                        >
-                          {statusLabel}
-                        </span>
-                      </td>
-
-                      {/* Actions */}
-                      {canManage && (
-                        <td className="px-4 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {isActive && (
-                              <>
-                                <button
-                                  onClick={() => handleRotateKey(k)}
-                                  className="p-1.5 rounded-md hover:bg-amber-500/10 text-gray-400 hover:text-amber-400 transition-colors cursor-pointer"
-                                  title="Rotate Key"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => handleRevokeKey(k)}
-                                  className="p-1.5 rounded-md hover:bg-rose-500/10 text-gray-400 hover:text-rose-400 transition-colors cursor-pointer"
-                                  title="Revoke Key"
-                                >
-                                  <Ban className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
-                            {!isArchived && (
-                              <button
-                                onClick={() => handleArchiveKey(k)}
-                                className="p-1.5 rounded-md hover:bg-slate-500/10 text-gray-400 hover:text-slate-300 transition-colors cursor-pointer"
-                                title="Archive Key"
-                              >
-                                <Archive className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
+        ) : (
+          <>
+            <ListPagination pagination={pagination} label="API keys" />
+            <div className="keys-card keys-table" role="region" aria-label="API keys table" tabIndex={0}>
+              <table>
+                <thead><tr><th>Key Name</th><th>Created</th><th>Last Used</th><th>Expires</th><th>Last Rotated</th><th>Status</th>{canManage && <th>Actions</th>}</tr></thead>
+                <tbody>{pagination.items.map((key) => {
+                  const state = keyStatus(key, now);
+                  return <tr key={key._id}>
+                    <th scope="row"><div className="keys-identity"><span className="keys-icon"><KeyRound size={18} aria-hidden="true" /></span>
+                      <div><button type="button" onClick={() => openKeyDetails(key)}>{key.name}</button><small>{key.publicKeyId || "Identifier unavailable"}</small></div>
+                    </div></th>
+                    <td>{formatKeyDate(key.createdAt, "—")}</td><td>{formatKeyDate(key.lastUsedAt, "Never", true)}</td>
+                    <td>{formatKeyDate(key.expiresAt, "Never")}</td><td>{formatKeyDate(key.lastRotatedAt ?? key.rotatedAt, "Never", true)}</td>
+                    <td><span className={`keys-status keys-${state.toLowerCase()}`}>{state}</span></td>
+                    {canManage && <td><div className="keys-actions">
+                      {state === "Active" && <>
+                        <button type="button" className="keys-icon-button" title="Rotate Key" aria-label={`Rotate ${key.name}`} onClick={() => handleRotateKey(key)}><RefreshCw size={15} aria-hidden="true" /></button>
+                        <button type="button" className="keys-icon-button is-danger" title="Revoke Key" aria-label={`Revoke ${key.name}`} onClick={() => handleRevokeKey(key)}><Ban size={15} aria-hidden="true" /></button>
+                      </>}
+                      {state !== "Archived" && <button type="button" className="keys-icon-button" title="Archive Key" aria-label={`Archive ${key.name}`} onClick={() => handleArchiveKey(key)}><Archive size={15} aria-hidden="true" /></button>}
+                      {state === "Archived" && <button type="button" className="keys-icon-button is-danger" title="Delete archived key" aria-label={`Delete archived ${key.name}`} onClick={() => confirmDeleteKey({ ...key, orgId: activeOrg._id, projectId: selectedProjectId })}><Trash2 size={15} aria-hidden="true" /></button>}
+                    </div></td>}
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          </>
+        )}
       {/* ── GENERATE KEY MODAL ──────────────────────────────────────────────── */}
+      <div className="keys-dialog">
       <Modal
         isOpen={showGenerateModal}
-        onClose={closeSecretModal}
+        onClose={() => !submitting && closeSecretModal()}
         title={createdSecret ? `API Key ${secretAction === "rotated" ? "Rotated" : "Generated"}` : "Generate API Key"}
       >
         {createdSecret ? (
@@ -618,10 +456,17 @@ export default function ApiKeysPage() {
               <div className="flex items-center justify-between p-2.5 bg-[#070b12] border border-white/10 rounded-lg font-mono text-xs text-emerald-400 break-all">
                 <span>{createdSecret}</span>
                 <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(createdSecret);
-                    setCopiedSecret(true);
-                    setTimeout(() => setCopiedSecret(false), 2000);
+                  type="button"
+                  aria-label={copiedSecret ? "Key copied" : "Copy API key"}
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(createdSecret);
+                      setCopiedSecret(true);
+                      setCopyFailed(false);
+                    } catch {
+                      setCopiedSecret(false);
+                      setCopyFailed(true);
+                    }
                   }}
                   className="ml-2 p-1.5 rounded bg-white/10 hover:bg-white/20 text-white shrink-0"
                 >
@@ -630,6 +475,7 @@ export default function ApiKeysPage() {
               </div>
             </div>
 
+            {copyFailed && <p className="keys-dialog-error" role="status">Could not copy. Select the key to copy it manually.</p>}
             <div className="flex justify-end pt-3 border-t border-white/10">
               <button
                 type="button"
@@ -657,7 +503,7 @@ export default function ApiKeysPage() {
                 onChange={(e) => setKeyName(e.target.value)}
                 className="input"
                 required
-                autoFocus
+                data-dialog-initial-focus
               />
             </div>
 
@@ -704,7 +550,7 @@ export default function ApiKeysPage() {
             <p>Public identifier: {selectedKeyDetails.publicKeyId || "Unavailable"}</p>
             {detailsError && <p role="alert">{detailsError}</p>}
             {canManage && selectedKeyDetails.status === "ACTIVE" && <button className="btn-primary" disabled={detailsPending || !selectedKeyDetails.name.trim()}>Save key</button>}
-            {canManage && selectedKeyDetails.status === "ARCHIVED" && <button type="button" className="btn-secondary" disabled={detailsPending} onClick={confirmDeleteKey}>Delete archived key</button>}
+            {canManage && selectedKeyDetails.status === "ARCHIVED" && <button type="button" className="btn-secondary" disabled={detailsPending} onClick={() => confirmDeleteKey()}>Delete archived key</button>}
           </form>
         )}
       </Modal>
@@ -715,10 +561,12 @@ export default function ApiKeysPage() {
         onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
         onConfirm={confirmState.action}
         title={confirmState.title}
-        description={confirmState.description}
+        description={<>{confirmState.description}{confirmState.error && <p className="keys-dialog-error" role="alert">{confirmState.error}</p>}</>}
         confirmText={confirmState.confirmText}
         loading={confirmState.loading}
+        variant={confirmState.variant}
       />
+      </div>
     </div>
   );
 }

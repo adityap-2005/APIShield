@@ -12,16 +12,11 @@ import Modal from "../components/Modal";
 import ConfirmModal from "../components/ConfirmModal";
 import { canCreateProject, canDeleteProject } from "../utils/permissions";
 
-import {
-  FolderKanban,
-  Plus,
-  ArrowRight,
-  Trash2,
-  Blocks,
-  KeyRound,
-  Layers,
-  Users
-} from "lucide-react";
+import { ArrowRight, Blocks, Code2, Ellipsis, Folder, House, KeyRound, Plus, Trash2, Users } from "lucide-react";
+import SearchField from "../components/SearchField";
+import ProjectMetrics from "./projects/ProjectMetrics";
+import { useProjectResources } from "./projects/projectResources";
+import "./projects/projects.css";
 
 export default function ProjectsPage() {
   const { activeOrg, addProject, removeProject } = useOrg();
@@ -67,6 +62,7 @@ export default function ProjectsPage() {
 
   const handleCreateProject = async (e) => {
     e.preventDefault();
+    if (submitting || !canCreateProject(activeOrg)) return;
     if (!name.trim()) {
       setModalError("Project name is required.");
       return;
@@ -99,218 +95,116 @@ export default function ProjectsPage() {
 
   const handleConfirmDelete = async () => {
     const { projectId } = confirmState;
+    const project = projects.find((item) => item._id === projectId);
+    if (confirmState.loading || !project || !canDeleteProject(activeOrg, project)) return;
     try {
-      setConfirmState((prev) => ({ ...prev, loading: true }));
+      setConfirmState((prev) => ({ ...prev, loading: true, error: "" }));
       await projectsApi.delete(orgId, projectId);
       if (activeOrg?._id === orgId) removeProject(projectId);
       setConfirmState({ isOpen: false, projectId: null, projectName: "", loading: false });
       loadProjects();
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to delete project.");
-      setConfirmState((prev) => ({ ...prev, loading: false }));
+      setConfirmState((prev) => ({ ...prev, loading: false, error: err.response?.data?.message || "Failed to delete project." }));
     }
   };
 
-  const listPagination = useListPagination(projects, orgId);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const shown = projects.filter((project) => [project.name, project.slug, project.description].some((value) => value?.toLowerCase().includes(term)));
+  const listPagination = useListPagination(shown, JSON.stringify([orgId, term]));
+  const resources = useProjectResources(orgId, projects.filter((project) => project.projectRole).map((project) => project._id), true);
+  const cleanRows = projects.map((project) => resources[project._id]);
+  const total = (key) => cleanRows.length && cleanRows.every((row) => Number.isFinite(row?.[key]))
+    ? cleanRows.reduce((sum, row) => sum + row[key], 0) : null;
+  const members = cleanRows.length && cleanRows.every((row) => row?.members?.every(Boolean))
+    ? new Set(cleanRows.flatMap((row) => row.members)).size : null;
+  const metrics = [[Folder, "Total Projects", projects.length, "Visible projects"]];
+  for (const [Icon, label, value, detail] of [
+    [Blocks, "Total Integrations", total("integrations"), "Configured integrations"],
+    [Code2, "Total APIs", total("upstreams"), "Upstream APIs across projects"],
+    [Users, "Project Members", members, "Unique members across projects"],
+  ]) if (value !== null) metrics.push([Icon, label, value, detail]);
 
-  if (!orgId) {
-    return <EmptyState message="No active organization selected." />;
-  }
-
-  if (loading) {
-    return <LoadingSpinner message="Loading projects..." />;
-  }
+  if (!orgId) return <EmptyState message="No active organization selected." />;
 
   return (
-    <div className="space-y-6">
-      <ListPagination pagination={listPagination} label="Projects" />
-      {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="projects-ui">
+      <header className="project-header">
         <div>
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
-            <Link to="/" className="text-gray-400 hover:text-white transition-colors">
-              APIShield
-            </Link>
-            <span className="text-gray-600">/</span>
-            <span className="text-emerald-400 font-medium">Projects</span>
-          </nav>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-            Projects
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-400 mt-1">
-            Manage projects, integrations, and member access within {activeOrg?.name || "your organization"}.
-          </p>
+          <nav aria-label="Breadcrumb"><Link to="/" aria-label="APIShield home"><House size={15} /></Link><span>/</span><span aria-current="page">Projects</span></nav>
+          <h1>Projects</h1>
+          <p>Manage projects, integrations, and member access within APIShield.</p>
         </div>
-
-        {canCreateProject(activeOrg) && (
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Project</span>
-          </button>
-        )}
-      </div>
-
-      {error && <ErrorMessage message={error} onRetry={loadProjects} />}
-
-      {/* Projects Grid */}
-      {!error && (
-        projects.length === 0 ? (
-          <EmptyState
-            message="No projects created yet in this organization."
-            action={
-              canCreateProject(activeOrg) ? (
-                <button
-                  onClick={() => setShowCreateModal(true)}
-                  className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-2 rounded-lg flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  Create First Project
-                </button>
-              ) : null
-            }
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {listPagination.items.map((project) => (
-              <div
-                key={project._id}
-                className="bg-[#0e131f] border border-white/10 hover:border-white/20 rounded-xl p-5 shadow-lg transition-all flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-                        <FolderKanban className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-white text-sm tracking-tight">{project.name}</h3>
-                        <p className="font-mono text-[10px] text-gray-500">slug: {project.slug}</p>
-                      </div>
-                    </div>
-                    {canDeleteProject(activeOrg, project) && (
-                      <button
-                        onClick={() => openDeleteConfirm(project._id, project.name)}
-                        className="p-1.5 text-gray-500 hover:text-rose-400 rounded transition-colors"
-                        title="Delete Project"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <p className="text-xs text-gray-400 mt-3 line-clamp-2">
-                    {project.description || "No description provided."}
-                  </p>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-white/5 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Link
-                      to={`/org/${orgId}/integrations?projectId=${project._id}`}
-                      className="text-[11px] text-gray-400 hover:text-emerald-400 font-mono flex items-center gap-1 transition-colors"
-                      title="Manage Integrations"
-                    >
-                      <Blocks className="w-3.5 h-3.5 text-emerald-400" />
-                      APIs
-                    </Link>
-                    <Link
-                      to={`/org/${orgId}/api-keys?projectId=${project._id}`}
-                      className="text-[11px] text-gray-400 hover:text-emerald-400 font-mono flex items-center gap-1 transition-colors"
-                      title="Manage API Keys"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
-                      Keys
-                    </Link>
-                  </div>
-                  <Link
-                    to={`/org/${orgId}/projects/${project._id}`}
-                    className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1 transition-colors"
-                  >
-                    <span>Manage</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            ))}
+        {canCreateProject(activeOrg) && <button type="button" className="project-button project-primary" onClick={() => { setModalError(""); setShowCreateModal(true); }}><Plus size={17} aria-hidden="true" />Create Project</button>}
+      </header>
+      {loading ? <LoadingSpinner message="Loading projects..." /> : error ? <ErrorMessage message={error} onRetry={loadProjects} /> : (
+        <>
+          <ProjectMetrics metrics={metrics} />
+          <div className="project-toolbar">
+            <span className="project-filter">All ({projects.length})</span>
+            <div className="project-search"><SearchField label="Search projects" value={query} onChange={setQuery} /></div>
           </div>
-        )
+          {!shown.length ? <div className="project-card project-empty">
+            <p>{term ? "No matching projects." : "No projects created yet in this organization."}</p>
+            {term ? <button className="project-button" type="button" onClick={() => setQuery("")}>Clear search</button>
+              : canCreateProject(activeOrg) && <button className="project-button" type="button" onClick={() => setShowCreateModal(true)}>Create First Project</button>}
+          </div> : (
+            <section className="project-list" aria-label="Projects list">
+              <ListPagination pagination={listPagination} label="Projects" />
+              {listPagination.items.map((project) => {
+                const scope = `/org/${orgId}`;
+                const query = `?projectId=${encodeURIComponent(project._id)}`;
+                const counts = resources[project._id];
+                return (
+                  <article className="project-card project-row" key={project._id}>
+                    <div className="project-identity">
+                      <span className="project-icon"><Folder size={25} aria-hidden="true" /></span>
+                      <div><h2>{project.name}</h2><p className="project-mono">slug: {project.slug}</p><p>{project.description || "No description provided."}</p></div>
+                    </div>
+                    <div className="project-row-metrics">
+                      {[[Code2, "APIs", "upstream-apis", counts?.upstreams], [KeyRound, "Keys", "api-keys", counts?.keys], [Blocks, "Integrations", "integrations", counts?.integrations]].map(([Icon, label, route, value]) => (
+                        <Link to={`${scope}/${route}${query}`} key={label}><span><Icon size={15} aria-hidden="true" />{label}</span><strong>{value ?? "—"}</strong></Link>
+                      ))}
+                    </div>
+                    <div className="project-row-actions">
+                      {canDeleteProject(activeOrg, project) && <details className="project-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+                        onKeyDown={(event) => { if (event.key === "Escape" && event.currentTarget.open) { event.currentTarget.open = false; event.currentTarget.querySelector("summary").focus(); } }}>
+                        <summary aria-label={`Actions for ${project.name}`}><Ellipsis size={20} aria-hidden="true" /></summary>
+                        <button type="button" onClick={(event) => {
+                          const menu = event.currentTarget.closest("details");
+                          menu.querySelector("summary").focus();
+                          menu.open = false;
+                          openDeleteConfirm(project._id, project.name);
+                        }}><Trash2 size={14} aria-hidden="true" />Delete Project</button>
+                      </details>}
+                      <Link className="project-link" to={`${scope}/projects/${project._id}`}>Manage <ArrowRight size={15} aria-hidden="true" /></Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+          )}
+        </>
       )}
 
-      {/* Modal: Create Project */}
-      {showCreateModal && (
-        <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} title="Create New Project">
-          <form onSubmit={handleCreateProject} className="space-y-4">
-            {modalError && (
-              <div role="alert" className="p-3 bg-rose-950/60 border border-rose-800/60 rounded-md text-rose-300 text-xs">
-                {modalError}
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="page-project-name" className="text-xs font-medium text-gray-300 block mb-1">Project Name *</label>
-              <input
-                id="page-project-name"
-                type="text"
-                className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
-                placeholder="e.g. Backend Platform"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={submitting}
-                required
-              />
-            </div>
-
-            <div>
-              <label htmlFor="page-project-description" className="text-xs font-medium text-gray-300 block mb-1">Description</label>
-              <textarea
-                id="page-project-description"
-                className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg p-3 focus:outline-none focus:border-emerald-500"
-                placeholder="Brief summary of services grouped in this project"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                disabled={submitting}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="px-3.5 py-1.5 text-xs text-gray-400 hover:text-white"
-                disabled={submitting}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-1.5 rounded-lg flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{submitting ? "Creating..." : "Create Project"}</span>
-              </button>
+      <div className="project-dialog">
+        <Modal isOpen={showCreateModal && canCreateProject(activeOrg)} onClose={() => !submitting && setShowCreateModal(false)} title="Create New Project">
+          <form onSubmit={handleCreateProject}>
+            {modalError && <p className="project-error" role="alert">{modalError}</p>}
+            <label htmlFor="page-project-name">Project Name *</label>
+            <input id="page-project-name" placeholder="e.g. Backend Platform" value={name} onChange={(event) => setName(event.target.value)} disabled={submitting} required data-dialog-initial-focus />
+            <label htmlFor="page-project-description">Description</label>
+            <textarea id="page-project-description" placeholder="Brief summary of services grouped in this project" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} disabled={submitting} />
+            <div className="project-form-actions">
+              <button type="button" className="project-button" onClick={() => setShowCreateModal(false)} disabled={submitting}>Cancel</button>
+              <button type="submit" className="project-button project-primary" disabled={submitting}>{submitting ? "Creating…" : "Create Project"}</button>
             </div>
           </form>
         </Modal>
-      )}
-
-      {/* Confirm Delete Modal */}
-      {confirmState.isOpen && (
-        <ConfirmModal
-          isOpen={confirmState.isOpen}
-          onClose={() => setConfirmState({ isOpen: false, projectId: null, projectName: "", loading: false })}
-          onConfirm={handleConfirmDelete}
-          title="Delete Project"
-          message={`Are you sure you want to delete "${confirmState.projectName}"? All integrations and API keys within this project will be deleted.`}
-          confirmText="Delete Project"
-          isDanger={true}
-          isLoading={confirmState.loading}
-        />
-      )}
+        <ConfirmModal isOpen={confirmState.isOpen} onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
+          onConfirm={handleConfirmDelete} title="Delete Project" loading={confirmState.loading} confirmText="Delete Project"
+          description={<>Delete “{confirmState.projectName}”? Its integrations and API keys will be deleted.{confirmState.error && <p className="project-error" role="alert">{confirmState.error}</p>}</>} />
+      </div>
     </div>
   );
 }

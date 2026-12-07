@@ -1,652 +1,365 @@
-import SearchField from "../components/SearchField";
-import ErrorMessage from "../components/ErrorMessage";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeftRight, ChevronRight, Ellipsis, House, Info, KeyRound, Lock, Play, Plus, Settings2 } from "lucide-react";
+import { useOrg } from "../context/OrgContext";
+import integrationsApi from "../api/integrations";
+import upstreamApisApi from "../api/upstreamApis";
+import { getGatewayUrl } from "../api/gateway";
+import { canManageIntegrations, canManageUpstreamApis } from "../utils/permissions";
 import { projectDestination } from "../utils/workspaceNavigation";
+import SearchField from "../components/SearchField";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
-import { useState, useEffect, useMemo, useRef, useLayoutEffect } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useOrg } from "../context/OrgContext";
-import projectsApi from "../api/projects";
-import integrationsApi from "../api/integrations";
-
-import LoadingSpinner from "../components/LoadingSpinner";
 import Modal from "../components/Modal";
 import ConfirmModal from "../components/ConfirmModal";
-import { canManageIntegrations } from "../utils/permissions";
+import AddIntegrationModal, { authLabels, integrationProvider, ProviderIcon } from "./integrations/AddIntegrationModal";
+import "./integrations/integrations.css";
 
-import {
-  Blocks,
-  Server,
-  Plus,
-  Settings,
-} from "lucide-react";
+const filters = ["All", "Active", "Inactive"];
+const isActive = (item) => item.status === "ACTIVE";
+const dateLabel = (date) => date && Number.isFinite(Date.parse(date)) ? new Date(date).toLocaleString() : "—";
+const countEndpoints = (count) => `${count} upstream ${count === 1 ? "API" : "APIs"}`;
 
-export default function IntegrationsPage() {
-  const { activeOrg, activeProject, switchProject, publishHierarchyResources } = useOrg();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [renameTarget, setRenameTarget] = useState(null);
-  const [renameName, setRenameName] = useState("");
-  const [renaming, setRenaming] = useState(false);
-  const [renameError, setRenameError] = useState("");
-  const [searchParams] = useSearchParams();
-
-  // Project state
-  const integrationRequest = useRef(0);
-  const [projects, setProjects] = useState([]);
-  const selectedProjectId = searchParams.get("projectId") || activeProject?._id || projects[0]?._id || "";
-  const [loadingProjects, setLoadingProjects] = useState(true);
-
-  // Filters
-  const [searchQuery, setSearchQuery] = useState("");
-
-  // Data state
-  const [integrations, setIntegrations] = useState([]);
-  const [loadingData, setLoadingData] = useState(false);
-  const [error, setError] = useState("");
-
-  // Modals state
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createSubmitting, setCreateSubmitting] = useState(false);
-  const [createError, setCreateError] = useState("");
-
-  // Create form state
-  const [newIntegrationName, setNewIntegrationName] = useState("");
-  const [newUpstreamName, setNewUpstreamName] = useState("");
-  const [newBaseUrl, setNewBaseUrl] = useState("");
-  const [newPath, setNewPath] = useState("");
-  const [newAuthType, setNewAuthType] = useState("NONE");
-  const [newAuthKeyName, setNewAuthKeyName] = useState("");
-  const [newCredential, setNewCredential] = useState("");
-
-  // Confirmation Modal
-  const [confirmState, setConfirmState] = useState({
-    isOpen: false,
-    integrationId: null,
-    title: "",
-    description: "",
-    confirmText: "",
-    action: null,
-    loading: false,
-  });
-
-  // Load projects
-  useEffect(() => {
-    if (!activeOrg?._id) return;
-    loadProjects();
-  }, [activeOrg]);
-
-  const integrationScope = useRef(null);
-  useLayoutEffect(() => {
-    integrationScope.current = { organizationId: activeOrg?._id, projectId: selectedProjectId };
-    return () => { integrationScope.current = null; };
-  }, [activeOrg?._id, selectedProjectId]);
-
-  // Load Integrations when project changes
-  useEffect(() => {
-    setIntegrations([]);
-    if (selectedProjectId) {
-      loadIntegrations(selectedProjectId);
-    } else {
-      integrationRequest.current += 1;
-      setLoadingData(false);
-    }
-  }, [selectedProjectId]);
-
-  // Handle URL query actions
-  useEffect(() => {
-    if (searchParams.get("action") === "create") {
-      setShowCreateModal(true);
-    }
-  }, [searchParams]);
-
-  const loadProjects = async () => {
-    try {
-      setLoadingProjects(true);
-      setError("");
-      const response = await projectsApi.getAll(activeOrg._id);
-      const projectList = response.data?.data || [];
-      setProjects(projectList);
-    } catch {
-      setError("Failed to load workspace projects.");
-    } finally {
-      setLoadingProjects(false);
-    }
-  };
-
-  const loadIntegrations = async (projectId) => {
-    const scope = integrationScope.current;
-    if (!scope || scope.projectId !== projectId || scope.organizationId !== activeOrg?._id) return;
-    const request = ++integrationRequest.current;
-    try {
-      setLoadingData(true);
-      setError("");
-      const response = await integrationsApi.getAll(activeOrg._id, projectId);
-      if (request !== integrationRequest.current || integrationScope.current !== scope) return;
-      const rows = response.data?.data || [];
-      setIntegrations(rows);
-      publishHierarchyResources(activeOrg._id, projectId, rows);
-    } catch {
-      if (request === integrationRequest.current && integrationScope.current === scope) setError("Failed to load integrations for selected project.");
-    } finally {
-      if (request === integrationRequest.current && integrationScope.current === scope) setLoadingData(false);
-    }
-  };
-
-  const filteredIntegrations = useMemo(() => {
-    return integrations.filter((item) => {
-      if (!searchQuery.trim()) return true;
-      const q = searchQuery.toLowerCase();
-      return (
-        item.name?.toLowerCase().includes(q) ||
-        (item.upstreamApis || []).some((api) => api.name?.toLowerCase().includes(q))
-      );
-    });
-  }, [integrations, searchQuery]);
-
-  const handleCreateIntegration = async (e) => {
-    e.preventDefault();
-    if (!newIntegrationName.trim()) {
-      setCreateError("Integration name is required.");
-      return;
-    }
-    if (!selectedProjectId) {
-      setCreateError("Please select a project first.");
-      return;
-    }
-    if (!newBaseUrl.trim()) {
-      setCreateError("Upstream target base URL is required.");
-      return;
-    }
-    if (["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) && !newAuthKeyName.trim()) {
-      setCreateError("Authentication key name is required for API key authentication.");
-      return;
-    }
-    if (newAuthType !== "NONE" && !newCredential.trim()) {
-      setCreateError("Upstream secret / credential is required.");
-      return;
-    }
-
-    try {
-      setCreateSubmitting(true);
-      setCreateError("");
-
-      const cleanPath = newPath.trim()
-        ? (newPath.trim().startsWith("/") ? newPath.trim() : `/${newPath.trim()}`)
-        : "/";
-
-      const payload = {
-        name: newIntegrationName.trim(),
-        upstreamApiName: newUpstreamName.trim() || `${newIntegrationName.trim()} API`,
-        baseUrl: newBaseUrl.trim(),
-        path: cleanPath,
-        authentication: {
-          type: newAuthType,
-          keyName: ["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) ? (newAuthKeyName.trim() || "x-api-key") : undefined,
-        },
-        upstreamCredential: newCredential.trim() || undefined,
-      };
-
-      await integrationsApi.create(activeOrg._id, selectedProjectId, payload);
-      setShowCreateModal(false);
-      resetForm();
-      loadIntegrations(selectedProjectId);
-    } catch (err) {
-      setCreateError(err.response?.data?.message || "Failed to create integration.");
-    } finally {
-      setCreateSubmitting(false);
-    }
-  };
-
-  const resetForm = () => {
-    setNewIntegrationName("");
-    setNewUpstreamName("");
-    setNewBaseUrl("");
-    setNewPath("");
-    setNewAuthType("NONE");
-    setNewAuthKeyName("");
-    setNewCredential("");
-  };
-
-  function openRename(integration) {
-    setRenameTarget({ orgId: activeOrg._id, projectId: selectedProjectId, id: integration._id });
-    setRenameName(integration.name);
-    setRenameError("");
+function safeBaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.origin + url.pathname : "—";
+  } catch {
+    return "—";
   }
+}
 
-  async function renameIntegration(event) {
-    event.preventDefault();
-    if (!renameTarget || !renameName.trim()) return;
-    setRenaming(true);
-    setRenameError("");
-    const { orgId, projectId, id } = renameTarget;
-    try {
-      await integrationsApi.update(orgId, projectId, id, { name: renameName.trim() });
-      setRenameTarget(null);
-      await loadIntegrations(projectId);
-    } catch (error) {
-      setRenameError(error.response?.data?.message || "Failed to rename integration.");
-    } finally {
-      setRenaming(false);
-    }
+function Status({ item }) {
+  return <span className={`ix-status${isActive(item) ? " ix-active" : ""}`}>{isActive(item) ? "Active" : item.status ? "Inactive" : "Unknown"}</span>;
+}
+
+function ActionMenu({ item, canManage, projectLink, onManage, onAction }) {
+  const details = useRef(null);
+  const close = () => { if (details.current) details.current.open = false; };
+
+  function run(action) {
+    details.current?.querySelector("summary")?.focus();
+    close();
+    onAction(action, item);
   }
-
-  const handleToggleStatus = (integ) => {
-    const isCurrentlyActive = integ.status === "ACTIVE";
-    setConfirmState({
-      isOpen: true,
-      integrationId: integ._id,
-      title: isCurrentlyActive ? "Disable Integration" : "Enable Integration",
-      description: isCurrentlyActive
-        ? `Are you sure you want to disable ${integ.name}? Gateway traffic through this integration will be blocked.`
-        : `Enable ${integ.name} to resume gateway traffic routing.`,
-      confirmText: isCurrentlyActive ? "Disable" : "Enable",
-      action: async () => {
-        try {
-          setConfirmState((prev) => ({ ...prev, loading: true }));
-          await integrationsApi.update(activeOrg._id, selectedProjectId, integ._id, {
-            status: isCurrentlyActive ? "DISABLED" : "ACTIVE",
-          });
-          setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
-          loadIntegrations(selectedProjectId);
-        } catch {
-          setConfirmState((prev) => ({ ...prev, loading: false }));
-        }
-      },
-    });
-  };
-
-  const listPagination = useListPagination(filteredIntegrations, JSON.stringify([activeOrg?._id, selectedProjectId, searchQuery]));
-
-  if (loadingProjects) {
-    return <LoadingSpinner message="Loading workspace projects..." />;
-  }
-
-  const currentProject = projects.find((p) => p._id === selectedProjectId);
-  const canManage = canManageIntegrations(activeOrg, currentProject);
 
   return (
-    <div className="space-y-6">
-      <ListPagination pagination={listPagination} label="Integrations" />
-      {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
-            <Link to="/" className="hover:text-white transition-colors">
-              APIShield
-            </Link>
-            <span>/</span>
-            <span className="text-gray-300">Integrations</span>
-          </nav>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Integrations</h1>
-          <p className="text-xs text-gray-400 mt-1">
-            Manage connections to your upstream APIs and service providers.
-          </p>
-        </div>
+    <details className="ix-menu" ref={details} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !details.current.open) return;
+        close();
+        event.currentTarget.querySelector("summary").focus();
+      }}>
+      <summary aria-label={`Actions for ${item.name}`}><Ellipsis size={18} aria-hidden="true" /></summary>
+      <div>
+        <Link to={projectLink} onClick={() => { close(); onManage(item); }}>Manage upstream APIs</Link>
+        {canManage && <>
+          <button type="button" onClick={() => run("rename")}>Rename</button>
+          <button type="button" onClick={() => run("status")}>{isActive(item) ? "Disable" : "Enable"}</button>
+        </>}
+      </div>
+    </details>
+  );
+}
 
-        <div className="flex items-center gap-3 self-start sm:self-auto flex-wrap">
-          {/* Project Selector if multiple projects exist */}
-          {projects.length > 1 && (
-            <select
-              aria-label="Integration project"
-              value={selectedProjectId}
-              onChange={(event) => {
-                const project = projects.find((item) => item._id === event.target.value);
-                if (!project) return;
-                switchProject(project);
-                navigate(projectDestination(location.pathname, location.search, project._id));
-              }}
-              className="bg-[#0e131f] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-mono"
-            >
-              {projects.map((p) => (
-                <option key={p._id} value={p._id}>
-                  Project: {p.name}
-                </option>
-              ))}
+function Routing({ api, gateway, projectLink, onManage }) {
+  const [copyStatus, setCopyStatus] = useState("");
+
+  async function copyEndpoint() {
+    try {
+      await navigator.clipboard.writeText(new URL(gateway, window.location.origin).href);
+      setCopyStatus("Gateway endpoint copied.");
+    } catch {
+      setCopyStatus("Could not copy. Select the endpoint to copy it.");
+    }
+  }
+
+  return (
+    <section className="ix-subpanel">
+      <h3><ArrowLeftRight size={16} aria-hidden="true" />Request Routing</h3>
+      {!api ? <p className="ix-muted">This integration has no upstream APIs.</p> : (
+        <>
+          <dl className="ix-facts ix-routing-values">
+            <div><dt>Upstream base URL</dt><dd>{safeBaseUrl(api.baseUrl)}</dd></div>
+            <div><dt>Upstream path</dt><dd>{String(api.path || "/").split(/[?#]/, 1)[0]}</dd></div>
+            <div><dt>Authentication</dt><dd>{authLabels[api.authentication?.type] ?? "Unavailable"}</dd></div>
+          </dl>
+          <div className="ix-gateway"><div><span>Gateway endpoint</span><code>{gateway}</code></div><button type="button" className="ix-button" onClick={copyEndpoint}>Copy endpoint</button></div>
+          {copyStatus && <p className="ix-muted" role="status">{copyStatus}</p>}
+        </>
+      )}
+      <Link className="ix-text-link" to={projectLink} onClick={onManage}>Manage upstream APIs <ChevronRight size={14} aria-hidden="true" /></Link>
+    </section>
+  );
+}
+
+function IntegrationDetails({ item, orgId, projectId, projectLink, canManage, canUpdateUpstream, onManage, onAction }) {
+  const upstreams = item.upstreamApis ?? [];
+  const [upstreamId, setUpstreamId] = useState("");
+  const [tab, setTab] = useState("configuration");
+  const api = upstreams.find((upstream) => upstream._id === upstreamId) ?? upstreams[0];
+  const provider = integrationProvider(upstreams);
+  const authType = api?.authentication?.type;
+  const requiresCredential = ["API_KEY_HEADER", "API_KEY_QUERY", "BEARER_TOKEN"].includes(authType);
+  const gateway = api ? getGatewayUrl(orgId, projectId, api._id) : "";
+  const testQuery = new URLSearchParams({ projectId, integrationId: item._id, ...(api ? { upstreamApiId: api._id } : {}) });
+
+  return (
+    <section className="ix-detail" aria-labelledby="ix-detail-name">
+      <header className="ix-detail-header">
+        <ProviderIcon provider={provider} />
+        <div className="ix-detail-name">
+          <div><h2 id="ix-detail-name">{item.name}</h2><Status item={item} /></div>
+          <p>{countEndpoints(upstreams.length)}</p>
+        </div>
+        <div className="ix-actions">
+          {api && <Link className="ix-button" to={`/org/${orgId}/test-api?${testQuery}`}><Play size={14} aria-hidden="true" />Test API</Link>}
+          <ActionMenu item={item} canManage={canManage} projectLink={projectLink} onManage={onManage} onAction={onAction} />
+        </div>
+      </header>
+      <nav className="ix-tabs" aria-label="Integration details">
+        <button type="button" aria-pressed={tab === "configuration"} onClick={() => setTab("configuration")}><Settings2 size={16} aria-hidden="true" />Configuration</button>
+        <button type="button" aria-pressed={tab === "routing"} onClick={() => setTab("routing")}><ArrowLeftRight size={16} aria-hidden="true" />Request Routing</button>
+      </nav>
+      <div className="ix-detail-body">
+        {api && (
+          <label className="ix-upstream-select">Upstream API
+            <select aria-label="Upstream API" value={api._id} onChange={(event) => setUpstreamId(event.target.value)}>
+              {upstreams.map((upstream) => <option value={upstream._id} key={upstream._id}>{upstream.name}</option>)}
             </select>
-          )}
-
-          {canManage && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Integration</span>
-            </button>
-          )}
-        </div>
+          </label>
+        )}
+        {tab === "configuration" && (
+          <div className="ix-detail-columns">
+            <section className="ix-subpanel">
+              <h3><Info size={16} aria-hidden="true" />Basic Information</h3>
+              <dl className="ix-facts">
+                <div><dt>Integration name</dt><dd>{item.name}</dd></div>
+                <div><dt>Provider</dt><dd>{provider.name}</dd></div>
+                <div className="ix-full"><dt>Upstream base URL</dt><dd>{safeBaseUrl(api?.baseUrl)}</dd></div>
+                <div><dt>Created</dt><dd>{dateLabel(item.createdAt)}</dd></div>
+                <div><dt>Updated</dt><dd>{dateLabel(item.updatedAt)}</dd></div>
+              </dl>
+            </section>
+            <section className="ix-subpanel">
+              <h3><Lock size={16} aria-hidden="true" />Credentials {requiresCredential && <span className="ix-encryption">AES-256-GCM</span>}</h3>
+              {requiresCredential ? (
+                <>
+                  <div className="ix-secret"><KeyRound size={15} aria-hidden="true" /><span>{authLabels[authType]}</span><code aria-hidden="true">••••••••••••</code></div>
+                  <p className="ix-muted">Credentials are stored encrypted.</p>
+                  {api.authentication.keyName && <dl className="ix-facts"><div className="ix-full"><dt>{authType === "API_KEY_QUERY" ? "Query parameter" : "Header name"}</dt><dd>{api.authentication.keyName}</dd></div></dl>}
+                </>
+              ) : <p className="ix-muted">{authType === "NONE" ? "This upstream API does not require a credential." : "Credential information is unavailable."}</p>}
+            </section>
+          </div>
+        )}
+        <Routing key={api?._id ?? "none"} api={api} gateway={gateway} projectLink={projectLink} onManage={() => onManage(item)} />
+        <footer className="ix-detail-footer">
+          <div><Status item={item} /><span>{countEndpoints(upstreams.length)}</span>{api?.lastUsed && <span>Last used {dateLabel(api.lastUsed)}</span>}</div>
+          {canUpdateUpstream && requiresCredential && <button type="button" className="ix-button" onClick={() => onAction("credential", item, api)}><KeyRound size={15} aria-hidden="true" />Update Credential</button>}
+        </footer>
       </div>
+    </section>
+  );
+}
 
-      {/* ── SEARCH BAR ──────────────────────────────────────────────────────── */}
-      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md max-w-md">
-        <SearchField label="Search integrations" value={searchQuery} onChange={setSearchQuery} />
+function EditDialog({ action, busy, error, onClose, onSave }) {
+  const id = useId();
+  const isRename = action.kind === "rename";
+  const [value, setValue] = useState(isRename ? action.item.name : "");
+  return (
+    <div className="ix-dialog">
+      <Modal isOpen title={isRename ? "Rename Integration" : "Update Credential"} onClose={onClose} size="sm">
+        <form onSubmit={(event) => { event.preventDefault(); onSave(value); }}>
+          {error && <p className="ix-error" role="alert">{error}</p>}
+          <label className="ix-edit-label" htmlFor={id}>{isRename ? "Integration name" : "New upstream credential"}</label>
+          <input id={id} type={isRename ? "text" : "password"} autoComplete={isRename ? undefined : "new-password"} data-dialog-initial-focus
+            value={value} onChange={(event) => setValue(event.target.value)} disabled={busy} required />
+          <div className="ix-dialog-actions">
+            <button type="button" className="ix-button" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="ix-button ix-primary" disabled={busy || !value.trim() || (isRename && value.trim() === action.item.name)}>{busy ? "Saving…" : "Save Changes"}</button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+function ProjectIntegrations({ org, project, rows, status, refresh, switchIntegration }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [selectedId, setSelectedId] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [action, setAction] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const saving = useRef(false);
+  const canManage = canManageIntegrations(org, project);
+  const canUpdateUpstream = canManageUpstreamApis(org, project);
+  const projectId = project._id;
+  const projectLink = `/org/${org._id}/upstream-apis?projectId=${encodeURIComponent(projectId)}`;
+  const requestedAction = searchParams.get("action");
+
+  useEffect(() => {
+    if (requestedAction !== "create" || !canManage) return;
+    setCreateOpen(true);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("action");
+      return next;
+    }, { replace: true });
+  }, [requestedAction, canManage, setSearchParams]);
+
+  const counts = { All: rows.length, Active: rows.filter(isActive).length };
+  counts.Inactive = counts.All - counts.Active;
+  const term = query.trim().toLowerCase();
+  const matches = rows.filter((item) => (filter === "All" || (filter === "Active") === isActive(item)) &&
+    (!term || [item.name, ...(item.upstreamApis ?? []).map((api) => api.name)].some((name) => name?.toLowerCase().includes(term))));
+  const pagination = useListPagination(matches, JSON.stringify([query, filter]));
+  const selected = pagination.items.find((item) => item._id === selectedId) ?? pagination.items[0];
+
+  function openAction(kind, item, api) {
+    setError("");
+    setFeedback("");
+    setAction({ kind, item, api });
+  }
+
+  function closeAction() {
+    if (!saving.current) setAction(null);
+  }
+
+  async function save(value) {
+    if (!action || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    const { item, api, kind } = action;
+    try {
+      if (kind === "credential") {
+        await upstreamApisApi.update(org._id, projectId, item._id, api._id, { upstreamCredential: value.trim() });
+      } else {
+        const payload = kind === "rename" ? { name: value.trim() } : { status: isActive(item) ? "DISABLED" : "ACTIVE" };
+        await integrationsApi.update(org._id, projectId, item._id, payload);
+      }
+      setAction(null);
+      setFeedback(kind === "credential" ? "Credential updated." : "Integration updated.");
+      await refresh();
+    } catch (err) {
+      const message = err.response?.data?.message || "Could not save the changes.";
+      setError(kind === "credential" ? String(message).split(value.trim()).join("[redacted]") : message);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  function created(id) {
+    setCreateOpen(false);
+    setFilter("All");
+    setQuery("");
+    pagination.setPage(1);
+    if (id) setSelectedId(id);
+    setFeedback("Integration created.");
+    refresh();
+  }
+
+  const isLoading = status === "idle" || status === "loading";
+  const hasError = status === "error";
+  const toggleText = isActive(action?.item ?? {}) ? "Disable" : "Enable";
+
+  return (
+    <>
+      <div className="ix-page-actions">
+        {canManage && <button type="button" className="ix-button ix-primary" onClick={() => setCreateOpen(true)}><Plus size={16} aria-hidden="true" />Add Integration</button>}
       </div>
-
-      {/* ── INTEGRATIONS DATA (Cards for mobile, Table for tablet/desktop) ── */}
-      {loadingData ? (
-        <LoadingSpinner message="Loading integrations…" />
-      ) : error ? (
-        <ErrorMessage message={error} onRetry={selectedProjectId ? () => loadIntegrations(selectedProjectId) : loadProjects} />
-      ) : filteredIntegrations.length === 0 ? (
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4">
-            <Blocks className="w-6 h-6" />
-          </div>
-          <h3 className="text-sm font-bold text-white mb-1">{searchQuery.trim() ? "No matching integrations" : selectedProjectId ? "No integrations yet" : "Select a project"}</h3>
-          <p className="text-xs text-gray-400 max-w-md mx-auto mb-6">
-            {searchQuery.trim() ? "Try a different search or clear the search field." : selectedProjectId ? "Add an integration to group upstream APIs in this project." : "Choose a project in the header to view its integrations."}
-          </p>
-          {canManage && !searchQuery.trim() && (
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#10b981] hover:bg-emerald-400 text-black font-semibold text-xs transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Integration</span>
-            </button>
-          )}
+      {feedback && <p className="ix-feedback" role="status">{feedback}</p>}
+      <div className="ix-toolbar">
+        <div className="ix-filters" aria-label="Integration status filters">
+          {filters.map((label) => <button type="button" key={label} aria-pressed={filter === label} onClick={() => setFilter(label)}>{label} ({counts[label]})</button>)}
         </div>
-      ) : (
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
-          {/* Mobile Card List View (< 640px) */}
-          <div className="sm:hidden divide-y divide-white/5">
-            {listPagination.items.map((item) => {
-              const apisCount = (item.upstreamApis || []).length;
-              const isActive = item.status === "ACTIVE";
-
-              return (
-                <div key={item._id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
-                        <Blocks className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-semibold text-white text-xs truncate">{item.name}</h4>
-                        <p className="text-[10px] text-gray-500 font-mono">ID: {item._id.slice(-8)}</p>
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase shrink-0 ${
-                        isActive
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                          : "bg-gray-500/10 text-gray-400 border border-gray-500/20"
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-emerald-400" : "bg-gray-400"}`} />
-                      {isActive ? "Active" : "Disabled"}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs font-mono text-gray-400 pt-1 border-t border-white/5">
-                    <div className="flex items-center gap-1.5">
-                      <Server className="w-3.5 h-3.5 text-gray-500" />
-                      <span>{apisCount} {apisCount === 1 ? "endpoint" : "endpoints"}</span>
-                    </div>
-
-                    {canManage && (
-                      <>
-                        <button type="button" className="btn-secondary" onClick={() => openRename(item)}>Rename</button>
-                        <button
-                        onClick={() => handleToggleStatus(item)}
-                        className="p-1.5 rounded-md hover:bg-white/10 text-gray-400 hover:text-white border border-white/10 transition-colors"
-                        title={isActive ? "Disable Integration" : "Enable Integration"}
-                        aria-label="Toggle Integration Status"
-                      >
-                        <Settings className="w-3.5 h-3.5" />
-                      </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop Table View (>= 640px) */}
-          <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse min-w-[640px]">
-              <thead>
-                <tr className="border-b border-white/10 bg-white/[0.02] text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-                  <th className="px-4 py-3 font-medium">Name</th>
-                  <th className="px-4 py-3 font-medium">Upstream APIs</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Created At</th>
-                  <th className="px-4 py-3 font-medium">Last Activity</th>
-                  {canManage && <th className="px-4 py-3 font-medium text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {listPagination.items.map((item) => {
-                  const apisCount = (item.upstreamApis || []).length;
-                  const isActive = item.status === "ACTIVE";
-
-                  return (
-                    <tr key={item._id} className="hover:bg-white/[0.02] transition-colors">
-                      {/* Name */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
-                            <Blocks className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-semibold text-white text-xs truncate max-w-[180px]">{item.name}</div>
-                            <div className="text-[11px] text-gray-500 font-mono">
-                              ID: {item._id.slice(-8)}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Upstream APIs */}
-                      <td className="px-4 py-3.5 font-mono text-gray-300">
-                        <div className="flex items-center gap-1.5">
-                          <Server className="w-3.5 h-3.5 text-gray-400" />
-                          <span>{apisCount} {apisCount === 1 ? "endpoint" : "endpoints"}</span>
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-4 py-3.5 font-mono">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                          isActive
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                            : "bg-gray-500/10 text-gray-400 border border-gray-500/20"
-                        }`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-emerald-400" : "bg-gray-400"}`} />
-                          {isActive ? "Active" : "Disabled"}
-                        </span>
-                      </td>
-
-                      {/* Created At */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : "N/A"}
-                      </td>
-
-                      {/* Last Activity */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : "N/A"}
-                      </td>
-
-                      {/* Actions */}
-                      {canManage && (
-                        <td className="px-4 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <button type="button" className="btn-secondary" onClick={() => openRename(item)}>Rename</button>
-                            <button
-                              onClick={() => handleToggleStatus(item)}
-                              className="p-1.5 rounded-md hover:bg-white/10 text-gray-400 hover:text-white border border-white/5 transition-colors"
-                              title={isActive ? "Disable Integration" : "Enable Integration"}
-                              aria-label="Toggle status"
-                            >
-                              <Settings className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+        <div className="ix-search"><SearchField label="Search integrations" value={query} onChange={setQuery} /></div>
+      </div>
+      {hasError && <div className="ix-state" role="alert">Could not load integrations. <button type="button" className="ix-button" onClick={refresh}>Retry</button></div>}
+      <div className="ix-layout">
+        <section className="ix-list" aria-label="Integrations list" aria-busy={isLoading}>
+          {!hasError && (isLoading && !rows.length ? <div className="ix-state" role="status"><span className="ix-skeleton" />Loading integrations…</div> : !matches.length ? (
+            <div className="ix-state">
+              <p>{term || filter !== "All" ? "No matching integrations." : "No integrations configured."}</p>
+              {term || filter !== "All" ? <button type="button" className="ix-button" onClick={() => { setQuery(""); setFilter("All"); }}>Clear filters</button>
+                : canManage && <button type="button" className="ix-button" onClick={() => setCreateOpen(true)}>Add Integration</button>}
+            </div>
+          ) : (
+            <>
+              <ListPagination pagination={pagination} label="Integrations" />
+              {pagination.items.map((item) => {
+                const provider = integrationProvider(item.upstreamApis);
+                return (
+                  <article className={`ix-item${selected?._id === item._id ? " ix-selected" : ""}`} key={item._id}>
+                    <button type="button" className="ix-item-select" aria-pressed={selected?._id === item._id} onClick={() => setSelectedId(item._id)}>
+                      <ProviderIcon provider={provider} />
+                      <span><strong>{item.name}</strong><small>{provider.id === "custom" ? countEndpoints(item.upstreamApis?.length ?? 0) : provider.description}</small></span>
+                    </button>
+                    <Status item={item} />
+                    <ActionMenu item={item} canManage={canManage} projectLink={projectLink} onManage={switchIntegration} onAction={openAction} />
+                  </article>
+                );
+              })}
+            </>
+          ))}
+        </section>
+        {!hasError && (selected
+          ? <IntegrationDetails key={selected._id} item={selected} orgId={org._id} projectId={projectId} projectLink={projectLink} canManage={canManage}
+              canUpdateUpstream={canUpdateUpstream} onManage={switchIntegration} onAction={openAction} />
+          : <div className="ix-state ix-detail-empty">{isLoading ? <span className="ix-skeleton" /> : "Select an integration to view its configuration."}</div>)}
+      </div>
+      {createOpen && canManage && <AddIntegrationModal orgId={org._id} projectId={projectId} onCreated={created} onClose={() => setCreateOpen(false)} />}
+      {action?.kind === "status" && canManage && (
+        <div className="ix-dialog">
+          <ConfirmModal isOpen title={`${toggleText} Integration`} onClose={closeAction} loading={busy} confirmText={toggleText} onConfirm={() => save("")}
+            description={<>{toggleText} {action.item.name}? {toggleText === "Disable" ? "Gateway traffic through this integration will be blocked." : "Gateway routing will resume."}{error && <p className="ix-error" role="alert">{error}</p>}</>} />
         </div>
       )}
+      {action && ((action.kind === "rename" && canManage) || (action.kind === "credential" && canUpdateUpstream)) &&
+        <EditDialog key={`${action.kind}-${action.item._id}-${action.api?._id ?? ""}`} action={action} busy={busy} error={error} onClose={closeAction} onSave={save} />}
+    </>
+  );
+}
 
-      {/* ── CREATE INTEGRATION MODAL ────────────────────────────────────────── */}
-      <Modal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        title="Add New Integration"
-      >
-        <form onSubmit={handleCreateIntegration} className="space-y-4">
-          {createError && (
-            <div className="p-3 bg-red-950/60 border border-red-800/60 rounded-xl text-red-300 text-xs">
-              {createError}
-            </div>
-          )}
+export default function IntegrationsPage() {
+  const { activeOrg, activeProject, projects, switchProject, switchIntegration, integrations, hierarchyStatus, fetchHierarchyResources } = useOrg();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requestedId = params.get("projectId") || activeProject?._id;
+  const project = projects.find((item) => item._id === requestedId);
 
-          <div>
-            <label htmlFor="integrations-page-integration-name" className="label">Integration Name *</label>
-            <input id="integrations-page-integration-name"
-              type="text"
-              placeholder="e.g. OpenWeather Service, Stripe Billing"
-              value={newIntegrationName}
-              onChange={(e) => setNewIntegrationName(e.target.value)}
-              className="input"
-              required
-            />
-          </div>
-
-          <div className="pt-2 border-t border-white/10">
-            <h4 className="text-xs font-mono font-semibold text-gray-300 uppercase tracking-wider mb-2">
-              Initial Upstream API Configuration
-            </h4>
-
-            <div className="space-y-3">
-              <div>
-                <label htmlFor="integrations-page-upstream-api-name-optional" className="label">Upstream API Name (Optional)</label>
-                <input id="integrations-page-upstream-api-name-optional"
-                  type="text"
-                  placeholder={newIntegrationName.trim() ? `${newIntegrationName.trim()} API` : "e.g. Weather Forecast Endpoint"}
-                  value={newUpstreamName}
-                  onChange={(e) => setNewUpstreamName(e.target.value)}
-                  className="input"
-                />
-                <span className="text-[10px] text-gray-500 font-mono mt-1 block">
-                  Defaults to your integration name if left blank
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="integrations-page-upstream-base-url" className="label">Upstream Base URL *</label>
-                  <input id="integrations-page-upstream-base-url"
-                    type="url"
-                    placeholder="https://api.open-meteo.com"
-                    value={newBaseUrl}
-                    onChange={(e) => setNewBaseUrl(e.target.value)}
-                    className="input font-mono text-xs"
-                    required
-                  />
-                  <span className="text-[10px] text-gray-500 font-mono mt-1 block">Root URL of destination API</span>
-                </div>
-                <div>
-                  <label htmlFor="integrations-page-upstream-path" className="label">Upstream Path</label>
-                  <input id="integrations-page-upstream-path"
-                    type="text"
-                    placeholder="/v1/forecast"
-                    value={newPath}
-                    onChange={(e) => setNewPath(e.target.value)}
-                    className="input font-mono text-xs"
-                  />
-                  <span className="text-[10px] text-gray-500 font-mono mt-1 block">Target path, defaults to /</span>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="integrations-page-authentication-type" className="label">Authentication Type</label>
-                <select id="integrations-page-authentication-type"
-                  value={newAuthType}
-                  onChange={(e) => setNewAuthType(e.target.value)}
-                  className="input"
-                >
-                  <option value="NONE">None (Public API)</option>
-                  <option value="API_KEY_HEADER">API Key Header</option>
-                  <option value="API_KEY_QUERY">API Key Query</option>
-                  <option value="BEARER_TOKEN">Bearer Token</option>
-                </select>
-              </div>
-
-              {["API_KEY_HEADER", "API_KEY_QUERY"].includes(newAuthType) && (
-                <div>
-                  <label htmlFor="integrations-page-header-name" className="label">Header Name *</label>
-                  <input id="integrations-page-header-name"
-                    type="text"
-                    placeholder="e.g. x-api-key or Authorization"
-                    value={newAuthKeyName}
-                    onChange={(e) => setNewAuthKeyName(e.target.value)}
-                    className="input font-mono text-xs"
-                    required
-                  />
-                </div>
-              )}
-
-              {newAuthType !== "NONE" && (
-                <div>
-                  <label htmlFor="integrations-page-upstream-secret-token" className="label">Upstream Secret / Token *</label>
-                  <input id="integrations-page-upstream-secret-token"
-                    type="password"
-                    placeholder="Secret key for upstream target"
-                    value={newCredential}
-                    onChange={(e) => setNewCredential(e.target.value)}
-                    className="input font-mono text-xs"
-                    required
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(false)}
-              className="btn-secondary text-xs"
-              disabled={createSubmitting}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary text-xs"
-              disabled={createSubmitting}
-            >
-              {createSubmitting ? "Creating..." : "Create Integration"}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* ── CONFIRMATION MODAL ────────────────────────────────────────────── */}
-      <Modal isOpen={Boolean(renameTarget && renameTarget.projectId === selectedProjectId)} onClose={() => !renaming && setRenameTarget(null)} title="Rename integration">
-        <form onSubmit={renameIntegration} className="space-y-3">
-          <label className="block">Name<input className="input" required value={renameName} onChange={(event) => setRenameName(event.target.value)} /></label>
-          {renameError && <p role="alert">{renameError}</p>}
-          <button className="btn-primary" type="submit" disabled={renaming || !renameName.trim()}>Save integration</button>
-        </form>
-      </Modal>
-
-      <ConfirmModal
-        isOpen={confirmState.isOpen}
-        onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
-        onConfirm={confirmState.action}
-        title={confirmState.title}
-        description={confirmState.description}
-        confirmText={confirmState.confirmText}
-        loading={confirmState.loading}
-      />
+  return (
+    <div className="integrations-workspace">
+      <header className="ix-page-header">
+        <div>
+          <nav aria-label="Breadcrumb"><Link to="/" aria-label="Home"><House size={15} aria-hidden="true" /></Link><ChevronRight size={13} aria-hidden="true" /><span aria-current="page">Integrations</span></nav>
+          <h1>Integrations</h1>
+          <p>Connect and manage your third-party APIs securely through APIShield.</p>
+        </div>
+        {projects.length > 0 && (
+          <select className="ix-project" aria-label="Integration project" value={project?._id ?? ""} onChange={(event) => {
+            const next = projects.find((item) => item._id === event.target.value);
+            if (!next || next._id === requestedId) return;
+            switchProject(next);
+            const destination = projectDestination(location.pathname, location.search, next._id);
+            if (destination) navigate(destination);
+          }}>
+            {!project && <option value="">Select a project</option>}
+            {projects.map((item) => <option value={item._id} key={item._id}>Project: {item.name}</option>)}
+          </select>
+        )}
+      </header>
+      {project && project._id === activeProject?._id && activeOrg
+        ? <ProjectIntegrations key={`${activeOrg._id}/${project._id}`} org={activeOrg} project={project} rows={integrations} status={hierarchyStatus}
+            switchIntegration={switchIntegration} refresh={() => fetchHierarchyResources(activeOrg._id, project._id)} />
+        : <div className="ix-state" role="status">{project ? "Loading project integrations…" : "Select a project to view its integrations."}</div>}
     </div>
   );
 }

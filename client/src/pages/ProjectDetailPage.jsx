@@ -1,7 +1,7 @@
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
 import { useAuth } from "../context/AuthContext";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
 import projectsApi from "../api/projects";
@@ -11,19 +11,21 @@ import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorMessage from "../components/ErrorMessage";
 import Modal from "../components/Modal";
 import ConfirmModal from "../components/ConfirmModal";
-import { canAddProjectMember, canRemoveProjectMember, canUpdateProjectMemberRole } from "../utils/permissions";
+import { canAddProjectMember, canDeleteProject, canRemoveProjectMember, canUpdateProjectMemberRole } from "../utils/permissions";
 
-import {
-  FolderKanban,
-  UserPlus,
-  Trash2,
-  Blocks,
-  KeyRound,
-} from "lucide-react";
+import { ArrowRight, Blocks, Code2, Folder, KeyRound, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import ProjectMetrics from "./projects/ProjectMetrics";
+import { useProjectResources } from "./projects/projectResources";
+import "./projects/projects.css";
 
 export default function ProjectDetailPage() {
+  const params = useParams();
+  return <ProjectDetails key={JSON.stringify([params.organizationId, params.projectId])} />;
+}
+
+function ProjectDetails() {
   const { projectId, organizationId } = useParams();
-  const { activeOrg, organizations, switchProject, updateProject, fetchProjects } = useOrg();
+  const { activeOrg, organizations, activeProject, switchProject, updateProject, fetchProjects, removeProject } = useOrg();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -61,8 +63,10 @@ export default function ProjectDetailPage() {
     loading: false,
   });
 
+  const request = useRef(0);
   const loadProjectData = async () => {
     if (!targetOrgId || !projectId) return;
+    const version = ++request.current;
     try {
       setLoading(true);
       setError("");
@@ -73,24 +77,27 @@ export default function ProjectDetailPage() {
         membersApi.getAll(targetOrgId).catch(() => ({ data: { data: [] } })),
       ]);
 
+      if (version !== request.current) return;
       const pData = projectRes.data?.data;
       setProject(pData);
-      if (pData) switchProject(pData);
+      if (pData && activeProject?._id !== pData._id) switchProject(pData);
       setProjectMembers(membersRes.data?.data || []);
       setOrgMembers(orgMembersRes.data?.data || []);
     } catch (err) {
-      setError(err.response?.data?.message || "Failed to load project details.");
+      if (version === request.current) setError(err.response?.data?.message || "Failed to load project details.");
     } finally {
-      setLoading(false);
+      if (version === request.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadProjectData();
+    return () => { request.current += 1; };
   }, [targetOrgId, projectId]);
 
   const handleAddMember = async (e) => {
     e.preventDefault();
+    if (submitting || !canAddProjectMember(project)) return;
     if (!selectedMembershipId) {
       setModalError("Please select a member to add.");
       return;
@@ -112,6 +119,7 @@ export default function ProjectDetailPage() {
 
   async function saveProject(event) {
     event.preventDefault();
+    if (projectSaving || project?.projectRole !== "PROJECT_ADMIN" || !projectDraft.name.trim()) return;
     setProjectSaving(true);
     setProjectError("");
     try {
@@ -143,8 +151,9 @@ export default function ProjectDetailPage() {
 
   const handleConfirmAction = async () => {
     const { actionType, membershipId, newRole } = confirmState;
+    if (confirmState.loading || (actionType === "delete" && !canDeleteProject(org, project))) return;
     try {
-      setConfirmState((prev) => ({ ...prev, loading: true }));
+      setConfirmState((prev) => ({ ...prev, loading: true, error: "" }));
       if (actionType === "remove") {
         await projectsApi.removeMember(targetOrgId, projectId, membershipId);
         setProjectMembers((prev) => prev.filter((m) => m.membershipId !== membershipId));
@@ -153,6 +162,11 @@ export default function ProjectDetailPage() {
         await projectsApi.updateMemberRole(targetOrgId, projectId, membershipId, newRole);
         await loadProjectData();
       }
+      if (actionType === "delete") {
+        await projectsApi.delete(targetOrgId, projectId);
+        removeProject(projectId);
+        navigate(`/org/${targetOrgId}/projects`);
+      }
       if (actionType === "leave") {
         await projectsApi.leave(targetOrgId, projectId);
         await fetchProjects(targetOrgId);
@@ -160,309 +174,149 @@ export default function ProjectDetailPage() {
       }
       setConfirmState((prev) => ({ ...prev, isOpen: false, loading: false }));
     } catch (err) {
-      alert(err.response?.data?.message || "Failed to remove member.");
-      setConfirmState((prev) => ({ ...prev, loading: false }));
+      setConfirmState((prev) => ({ ...prev, loading: false, error: err.response?.data?.message || "Failed to complete the action." }));
     }
   };
 
+  const resources = useProjectResources(targetOrgId, project?.projectRole && project._id === projectId ? [projectId] : []);
   const listPagination = useListPagination(projectMembers, JSON.stringify([targetOrgId, projectId]));
+  if (loading) return <LoadingSpinner message="Loading project overview..." />;
+  if (error || !project) return <ErrorMessage message={error || "Project not found."} onRetry={loadProjectData} />;
 
-  if (loading) {
-    return <LoadingSpinner message="Loading project overview..." />;
-  }
-
-  if (error || !project) {
-    return (
-      <ErrorMessage
-        message={error || "Project not found."}
-        onRetry={loadProjectData}
-      />
-    );
-  }
-
-  // Members not yet added to this project
-  const availableOrgMembers = orgMembers.filter((om) => {
-    return !projectMembers.some((pm) => {
-      return pm.membershipId === om.membershipId;
-    });
+  const availableOrgMembers = orgMembers.filter((member) => !projectMembers.some((assigned) => assigned.membershipId === member.membershipId));
+  const counts = resources[projectId];
+  const scope = `/org/${targetOrgId}`;
+  const query = `?projectId=${encodeURIComponent(projectId)}`;
+  const dateLabel = (value) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString() : "—";
+  const openEdit = () => {
+    setProjectDraft({ name: project.name, description: project.description || "" });
+    setProjectError("");
+    setEditingProject(true);
+  };
+  const askToLeave = () => setConfirmState({
+    isOpen: true, actionType: "leave", title: "Leave project",
+    description: `Leave ${project.name}?`, confirmText: "Leave", variant: "warning", loading: false,
   });
+  const canDelete = canDeleteProject(org, project);
 
   return (
-    <div className="space-y-6">
-      <ListPagination pagination={listPagination} label="Project members" />
-      {/* ── HEADER & BREADCRUMBS ──────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="projects-ui">
+      <header className="project-header">
         <div>
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
-            <Link to="/" className="text-gray-400 hover:text-white transition-colors">
-              APIShield
-            </Link>
-            <span className="text-gray-600">/</span>
-            <Link to={`/org/${targetOrgId}/projects`} className="text-gray-400 hover:text-white transition-colors">
-              Projects
-            </Link>
-            <span className="text-gray-600">/</span>
-            <span className="text-emerald-400 font-medium">{project.name}</span>
-          </nav>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-              <FolderKanban className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                {project.name}
-              </h1>
-              <p className="text-xs text-gray-400 mt-0.5">
-                {project.description || "Project Workspace Overview"}
-              </p>
-            </div>
+          <nav aria-label="Breadcrumb"><Link to={scope}>{org?.name || "Organization"}</Link><span>/</span>
+            <Link to={`${scope}/projects`}>Projects</Link><span>/</span><span aria-current="page">{project.name}</span></nav>
+          <div className="project-identity">
+            <span className="project-icon"><Folder size={24} aria-hidden="true" /></span>
+            <div><h1>{project.name}</h1><p className="project-mono">slug: {project.slug}</p><p>{project.description || "No description provided."}</p></div>
           </div>
         </div>
-
-        {project.projectRole === "PROJECT_ADMIN" && (
-          <button className="btn-secondary" onClick={() => {
-            setProjectDraft({ name: project.name, description: project.description || "" });
-            setProjectError("");
-            setEditingProject(true);
-          }}>Edit project</button>
-        )}
-        {project.projectRole && (
-          <button className="btn-secondary" onClick={() => setConfirmState({
-            isOpen: true, actionType: "leave", title: "Leave project",
-            description: `Leave ${project.name}?`, confirmText: "Leave", loading: false,
-          })}>Leave project</button>
-        )}
-        {/* Quick Launch Actions */}
-        <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
-          <Link
-            to={`/org/${targetOrgId}/integrations?projectId=${project._id}`}
-            className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-medium px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-colors"
-          >
-            <Blocks className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Integrations</span>
-          </Link>
-          <Link
-            to={`/org/${targetOrgId}/api-keys?projectId=${project._id}`}
-            className="bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-medium px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-colors"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-emerald-400" />
-            <span>API Keys</span>
-          </Link>
+        <div className="project-actions">
+          {project.projectRole && <button type="button" className="project-button" onClick={askToLeave}>Leave project</button>}
+          {project.projectRole === "PROJECT_ADMIN" && <button type="button" className="project-button project-primary" onClick={openEdit}><Pencil size={15} aria-hidden="true" />Edit project</button>}
         </div>
+      </header>
+      <ProjectMetrics metrics={[
+        [Blocks, "Integrations", counts?.integrations, "Configured integrations"],
+        [Code2, "Upstream APIs", counts?.upstreams, "Configured endpoints"],
+        [KeyRound, "Active API Keys", counts?.activeKeys, "Active, unexpired keys"],
+        [Users, "Project Members", projectMembers.length, "Assigned members"],
+      ]} />
+      <div className="project-detail-grid">
+        <section className="project-card project-panel">
+          <h2>Project Information</h2>
+          <dl className="project-facts">
+            {[["Name", project.name], ["Slug", project.slug], ["Project ID", project._id], ["Description", project.description || "No description provided."], ["Created", dateLabel(project.createdAt)], ["Updated", dateLabel(project.updatedAt)]].map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+        </section>
+        <section className="project-card project-panel">
+          <h2>Project Resources</h2>
+          {[[Blocks, "Integrations", "integrations"], [Code2, "Upstream APIs", "upstream-apis"], [KeyRound, "API Keys", "api-keys"]].map(([Icon, label, route]) => (
+            <Link className="project-resource-link" to={`${scope}/${route}${query}`} key={label}><Icon size={16} aria-hidden="true" />{label}<ArrowRight size={15} aria-hidden="true" /></Link>
+          ))}
+        </section>
       </div>
-
-      {/* ── PROJECT SUMMARY CARDS ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-lg">
-          <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-            PROJECT MEMBERS
-          </span>
-          <div className="text-2xl font-bold font-mono text-white mt-2">
-            {projectMembers.length}
-          </div>
-          <p className="text-[11px] text-gray-500 font-mono mt-1">Authorized developers</p>
+      <section className="project-card project-panel">
+        <div className="project-section-heading">
+          <div><h2>Project Members</h2><p>Members assigned to this project workspace</p></div>
+          {canAddProjectMember(project) && <button type="button" className="project-button project-primary" onClick={() => { setModalError(""); setShowAddModal(true); }}><UserPlus size={16} aria-hidden="true" />Add Member</button>}
         </div>
-
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-lg">
-          <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-            INTEGRATIONS
-          </span>
-          <div className="text-2xl font-bold font-mono text-emerald-400 mt-2">
-            Active
-          </div>
-          <p className="text-[11px] text-gray-500 font-mono mt-1">Upstream proxy connections</p>
-        </div>
-
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-lg">
-          <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-            SECURITY STATUS
-          </span>
-          <div className="text-2xl font-bold font-mono text-white mt-2 flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-            <span>Enforced</span>
-          </div>
-          <p className="text-[11px] text-gray-500 font-mono mt-1">API Key Auth Protected</p>
-        </div>
-      </div>
-
-      {/* ── PROJECT MEMBERS SECTION ───────────────────────────────────────── */}
-      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-xl space-y-4">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div>
-            <h2 className="text-sm font-bold text-white tracking-tight">Project Members</h2>
-            <p className="text-[11px] text-gray-400">Members assigned to this project workspace</p>
-          </div>
-
-          {canAddProjectMember(project) && (
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Add Member</span>
-            </button>
-          )}
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-white/10 bg-[#090d16] text-[10px] font-mono font-semibold text-gray-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Member</th>
-                <th className="py-3 px-4">Role</th>
-                <th className="py-3 px-4">Joined Date</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {listPagination.items.map((pm) => {
-                const uName = pm.user?.name || "Project Member";
-                const uEmail = pm.user?.email || "";
-                const initials = uName
-                  .split(" ")
-                  .map((w) => w[0])
-                  .join("")
-                  .toUpperCase()
-                  .slice(0, 2);
-
-                const isAdmin = pm.projectRole === "PROJECT_ADMIN";
-
-                return (
-                  <tr key={pm.projectMembershipId} className="hover:bg-white/5 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-7 h-7 rounded-full bg-slate-800 border border-white/10 text-emerald-400 flex items-center justify-center text-xs font-mono font-bold shrink-0">
-                          {initials}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-white">{uName}</p>
-                          <p className="text-[10px] text-gray-500 font-mono">{uEmail}</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-mono font-medium border ${isAdmin
-                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                            : "bg-white/5 text-gray-400 border-white/10"
-                          }`}
-                      >
-                        {pm.projectRole}
-                      </span>
-                    </td>
-
-                    <td className="py-3 px-4 font-mono text-gray-400">
-                      {pm.createdAt
-                        ? new Date(pm.createdAt).toLocaleDateString()
-                        : "—"}
-                    </td>
-
-                    <td className="py-3 px-4 text-right">
-                      {pm.user?.id !== user?._id &&
-                        canUpdateProjectMemberRole(org, project) &&
-                        (pm.projectRole !== "PROJECT_ADMIN" || ["OWNER", "ADMIN"].includes(org?.role)) && (
-                          <button type="button" className="btn-secondary" onClick={() => {
-                            const newRole = pm.projectRole === "PROJECT_ADMIN" ? "MEMBER" : "PROJECT_ADMIN";
+        <ListPagination pagination={listPagination} label="Project members" />
+        {projectMembers.length ? (
+          <div className="project-table" role="region" aria-label="Project member table" tabIndex={0}>
+            <table>
+              <thead><tr><th>Member</th><th>Role</th><th>Joined Date</th><th>Actions</th></tr></thead>
+              <tbody>
+                {listPagination.items.map((member) => {
+                  const memberName = member.user?.name || "Project Member";
+                  const initials = memberName.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+                  return (
+                    <tr key={member.projectMembershipId || member.membershipId}>
+                      <th scope="row"><div className="project-member"><span aria-hidden="true">{initials}</span><div>{memberName}<small>{member.user?.email}</small></div></div></th>
+                      <td><span className="project-role">{member.projectRole}</span></td>
+                      <td className="project-mono">{dateLabel(member.createdAt)}</td>
+                      <td><div className="project-actions">
+                        {(member.user?.id ?? member.user?._id) !== user?._id &&
+                          canUpdateProjectMemberRole(org, project) &&
+                          (member.projectRole !== "PROJECT_ADMIN" || ["OWNER", "ADMIN"].includes(org?.role)) && (
+                          <button type="button" className="project-button" onClick={() => {
+                            const newRole = member.projectRole === "PROJECT_ADMIN" ? "MEMBER" : "PROJECT_ADMIN";
                             setConfirmState({
-                              isOpen: true, actionType: "role", membershipId: pm.membershipId, newRole,
-                              title: "Change project role", description: `Change ${uName} to ${newRole}?`,
+                              isOpen: true, actionType: "role", membershipId: member.membershipId, newRole,
+                              title: "Change project role", description: `Change ${memberName} to ${newRole}?`,
                               confirmText: "Change role", variant: "warning", loading: false,
                             });
                           }}>Change role</button>
                         )}
-                      {canRemoveProjectMember(org, project, pm.projectRole || pm.role) && (
-                        <button
-                          type="button"
-                          onClick={() => openRemoveConfirm(pm.membershipId, uName)}
-                          className="p-1.5 hover:bg-rose-500/10 rounded text-gray-400 hover:text-rose-400 transition-colors"
-                          title="Remove from Project"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                        {canRemoveProjectMember(org, project, member.projectRole || member.role) && (
+                          <button type="button" className="project-button project-danger" aria-label={`Remove ${memberName} from project`}
+                            onClick={() => openRemoveConfirm(member.membershipId, memberName)}><Trash2 size={15} aria-hidden="true" /></button>
+                        )}
+                      </div></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="project-empty">No members assigned to this project.</p>}
+      </section>
+      {canDelete && <section className="project-card project-panel project-section-heading">
+        <div><h2>Danger Zone</h2><p>Permanently delete this project and its resources.</p></div>
+        <button type="button" className="project-button project-danger" onClick={() => setConfirmState({
+          isOpen: true, actionType: "delete", title: "Delete Project", confirmText: "Delete Project", variant: "danger", loading: false,
+          description: `Delete “${project.name}”? Its integrations and API keys will be deleted.`,
+        })}><Trash2 size={15} aria-hidden="true" />Delete Project</button>
+      </section>}
 
-      <Modal isOpen={editingProject} onClose={() => !projectSaving && setEditingProject(false)} title="Edit project">
-        <form onSubmit={saveProject} className="space-y-3">
-          <label className="block">Name<input className="input" required value={projectDraft.name} onChange={(e) => setProjectDraft({ ...projectDraft, name: e.target.value })} /></label>
-          <label className="block">Description<textarea className="input" value={projectDraft.description} onChange={(e) => setProjectDraft({ ...projectDraft, description: e.target.value })} /></label>
-          {projectError && <p role="alert">{projectError}</p>}
-          <button type="submit" className="btn-primary" disabled={projectSaving || !projectDraft.name.trim()}>Save project</button>
-        </form>
-      </Modal>
-
-      {/* Add Member Modal */}
-      {showAddModal && (
-        <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title="Add Member to Project">
-          <form onSubmit={handleAddMember} className="space-y-4">
-            {modalError && (
-              <div className="p-3 bg-rose-950/60 border border-rose-800/60 rounded-md text-rose-300 text-xs">
-                {modalError}
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="project-detail-page-select-organization-member" className="text-xs font-medium text-gray-300 block mb-1">
-                Select Organization Member
-              </label>
-              <select id="project-detail-page-select-organization-member"
-                className="w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
-                value={selectedMembershipId}
-                onChange={(e) => setSelectedMembershipId(e.target.value)}
-                required
-              >
-                <option value="">Choose a member...</option>
-                {availableOrgMembers.map((om) => (
-                  <option key={om.membershipId} value={om.membershipId}>
-                    {om.user?.name} ({om.user?.email})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="px-3.5 py-1.5 text-xs text-gray-400 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-1.5 rounded-lg flex items-center gap-1.5"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>{submitting ? "Adding..." : "Add to Project"}</span>
-              </button>
-            </div>
+      <div className="project-dialog">
+        <Modal isOpen={editingProject && project.projectRole === "PROJECT_ADMIN"} onClose={() => !projectSaving && setEditingProject(false)} title="Edit project">
+          <form onSubmit={saveProject}>
+            {projectError && <p className="project-error" role="alert">{projectError}</p>}
+            <label htmlFor="edit-project-name">Name</label><input id="edit-project-name" required disabled={projectSaving} data-dialog-initial-focus value={projectDraft.name} onChange={(event) => setProjectDraft({ ...projectDraft, name: event.target.value })} />
+            <label htmlFor="edit-project-description">Description</label><textarea id="edit-project-description" disabled={projectSaving} value={projectDraft.description} onChange={(event) => setProjectDraft({ ...projectDraft, description: event.target.value })} />
+            <div className="project-form-actions"><button type="button" className="project-button" onClick={() => setEditingProject(false)} disabled={projectSaving}>Cancel</button>
+              <button type="submit" className="project-button project-primary" disabled={projectSaving || !projectDraft.name.trim()}>{projectSaving ? "Saving…" : "Save project"}</button></div>
           </form>
         </Modal>
-      )}
-
-      {/* Confirm Action Modal */}
-      {confirmState.isOpen && (
-        <ConfirmModal
-          isOpen={confirmState.isOpen}
-          onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
-          onConfirm={handleConfirmAction}
-          title={confirmState.title}
-          message={confirmState.description}
-          confirmText={confirmState.confirmText}
-          isDanger={confirmState.variant === "danger"}
-          isLoading={confirmState.loading}
-        />
-      )}
+        <Modal isOpen={showAddModal && canAddProjectMember(project)} onClose={() => !submitting && setShowAddModal(false)} title="Add Member to Project">
+          <form onSubmit={handleAddMember}>
+            {modalError && <p className="project-error" role="alert">{modalError}</p>}
+            <label htmlFor="project-member-select">Select Organization Member</label>
+            <select id="project-member-select" value={selectedMembershipId} disabled={submitting} required onChange={(event) => setSelectedMembershipId(event.target.value)} data-dialog-initial-focus>
+              <option value="">Choose a member…</option>
+              {availableOrgMembers.map((member) => <option key={member.membershipId} value={member.membershipId}>{member.user?.name} ({member.user?.email})</option>)}
+            </select>
+            <div className="project-form-actions"><button type="button" className="project-button" onClick={() => setShowAddModal(false)} disabled={submitting}>Cancel</button>
+              <button type="submit" className="project-button project-primary" disabled={submitting}>{submitting ? "Adding…" : "Add to Project"}</button></div>
+          </form>
+        </Modal>
+        <ConfirmModal isOpen={confirmState.isOpen} onClose={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
+          onConfirm={handleConfirmAction} title={confirmState.title} confirmText={confirmState.confirmText}
+          variant={confirmState.variant} loading={confirmState.loading}
+          description={<>{confirmState.description}{confirmState.error && <p className="project-error" role="alert">{confirmState.error}</p>}</>} />
+      </div>
     </div>
   );
 }

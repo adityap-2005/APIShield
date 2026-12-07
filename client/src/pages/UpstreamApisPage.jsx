@@ -1,3 +1,5 @@
+import UpstreamIllustration, { UpstreamWave } from "./upstream/UpstreamIllustration";
+import "./upstream/upstream.css";
 import SearchField from "../components/SearchField";
 import ListPagination from "../components/ListPagination";
 import { useListPagination } from "../utils/useListPagination";
@@ -29,11 +31,15 @@ import {
   Shield,
   FileCode,
   Info,
-  ExternalLink,
+  Activity,
+  Boxes,
+  LayoutGrid,
+  Link2,
+  List,
   Code2,
 } from "lucide-react";
 
-function CopyableCodeBlock({ label, value, item, copiedItem, onCopy, language = "bash" }) {
+function CopyableCodeBlock({ label, value, item, copiedItem, onCopy }) {
   const copied = copiedItem === item;
 
   return (
@@ -238,7 +244,25 @@ console.log(payload.data);`;
   );
 }
 
+const formatCall = (value) => value && Number.isFinite(new Date(value).getTime())
+  ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Never";
+const displayPath = (value) => String(value || "/").split(/[?#]/, 1)[0];
+
+function displayBaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) ? url.origin + url.pathname : "—";
+  } catch {
+    return "—";
+  }
+}
+
 export default function UpstreamApisPage() {
+  const { activeOrg, activeProject } = useOrg();
+  return <ScopedUpstreamApis key={JSON.stringify([activeOrg?._id, activeProject?._id])} />;
+}
+
+function ScopedUpstreamApis() {
   const {
     activeOrg,
     activeProject,
@@ -252,6 +276,8 @@ export default function UpstreamApisPage() {
 
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [view, setView] = useState("list");
 
   // Add Modal State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -273,21 +299,30 @@ export default function UpstreamApisPage() {
   // Close three-dot menu on outside click, Escape, or scroll
   useEffect(() => {
     const handleOutsideClick = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
+      if (menuRef.current && !menuRef.current.contains(e.target) && !menuState.trigger.contains(e.target)) {
         setMenuState(null);
       }
     };
     const handleKeyDown = (e) => {
-      if (e.key === "Escape") setMenuState(null);
+      if (e.key === "Escape") {
+        menuState.trigger.focus();
+        setMenuState(null);
+      }
     };
 
+    const dismissMenu = () => setMenuState(null);
     if (menuState) {
+      menuRef.current?.querySelector("button")?.focus();
+      window.addEventListener("resize", dismissMenu);
+      window.addEventListener("scroll", dismissMenu, true);
       document.addEventListener("mousedown", handleOutsideClick);
       document.addEventListener("keydown", handleKeyDown);
     }
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", dismissMenu);
+      window.removeEventListener("scroll", dismissMenu, true);
     };
   }, [menuState]);
 
@@ -334,17 +369,8 @@ export default function UpstreamApisPage() {
       });
     });
 
-    if (!searchQuery.trim()) return list;
-
-    const q = searchQuery.toLowerCase();
-    return list.filter(
-      (api) =>
-        api.name?.toLowerCase().includes(q) ||
-        api.baseUrl?.toLowerCase().includes(q) ||
-        api.integrationName?.toLowerCase().includes(q) ||
-        api.path?.toLowerCase().includes(q)
-    );
-  }, [integrations, activeIntegration, searchQuery]);
+    return list;
+  }, [integrations, activeIntegration]);
 
   const handleOpenAddModal = () => {
     setSelectedIntegrationId(activeIntegration?._id || (integrations.length > 0 ? integrations[0]._id : ""));
@@ -454,6 +480,7 @@ export default function UpstreamApisPage() {
       api,
       rect,
       openUpwards,
+      trigger: e.currentTarget,
     });
   };
 
@@ -611,242 +638,109 @@ export default function UpstreamApisPage() {
 
   const canManage = hierarchyStatus === "ready" && canManageUpstreamApis(activeOrg, activeProject);
 
-  const listPagination = useListPagination(allUpstreamApis, JSON.stringify([activeOrg?._id, activeProject?._id, activeIntegration?._id, searchQuery]));
+  const totals = { All: allUpstreamApis.length, Active: allUpstreamApis.filter((api) => api.status === "ACTIVE").length };
+  totals.Inactive = totals.All - totals.Active;
+  const lastCalled = allUpstreamApis.reduce((latest, api) => Math.max(latest, Date.parse(api.lastUsed) || 0), 0);
+  const metrics = [
+    [Server, "Total Upstreams", totals.All, "Configured upstream APIs"],
+    [Code2, "Active Upstreams", totals.Active, "Currently active"],
+    [Boxes, "Total Integrations", new Set(allUpstreamApis.map((api) => api.integrationId)).size, "Connected integrations"],
+    [Activity, "Last Called", lastCalled ? formatCall(lastCalled) : "—", "Across all upstreams"],
+  ];
+  const query = searchQuery.trim().toLowerCase();
+  const results = allUpstreamApis.filter((api) =>
+    (filter === "All" || (filter === "Active") === (api.status === "ACTIVE")) &&
+    (!query || [api.name, api.integrationName, displayBaseUrl(api.baseUrl), displayPath(api.path)].some((value) => value?.toLowerCase().includes(query))));
+  const listPagination = useListPagination(results, JSON.stringify([activeIntegration?._id, query, filter]));
+
+  function renderActions(api) {
+    return <div className="up-actions">
+      <button type="button" aria-label={`Test ${api.name}`} title="Test API" className="up-icon-button" onClick={() => handleTestApi(api)}><Play size={16} aria-hidden="true" /></button>
+      <button type="button" aria-label={`Actions for ${api.name}`} aria-expanded={menuState?.id === api._id} className="up-icon-button" onClick={(event) => handleToggleMenu(event, api)}><MoreVertical size={16} aria-hidden="true" /></button>
+    </div>;
+  }
+
+  const identity = (api) => <div className="up-identity"><span className="up-symbol"><Server size={21} aria-hidden="true" /></span><div><strong>{api.name}</strong><small>{api.integrationName}</small></div></div>;
+  const target = (api) => <div className="up-target"><Link2 size={15} aria-hidden="true" /><div><span>{displayBaseUrl(api.baseUrl)}</span><span>{displayPath(api.path)}</span></div></div>;
+  const status = (api) => <span className={`up-status${api.status === "ACTIVE" ? " is-active" : ""}`}>{api.status === "ACTIVE" ? "Active" : api.status === "REVOKED" ? "Disabled" : "Unknown"}</span>;
 
   return (
-    <div className="space-y-6">
-      <ListPagination pagination={listPagination} label="Upstreams" />
-      {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Upstream APIs
-          </h1>
-          <p className="text-xs text-gray-400 mt-1">
-            Manage your backend API destinations, proxy paths, and upstream authorization.
-          </p>
+    <div className="upstreams-ui">
+      <header className="up-hero">
+        <div className="up-intro">
+          <nav aria-label="Breadcrumb">
+            <span>{activeOrg?.name || "Workspace"}</span>
+            {activeProject && <><span aria-hidden="true">/</span><span>{activeProject.name}</span></>}
+            {activeIntegration && <><span aria-hidden="true">/</span><span>{activeIntegration.name}</span></>}
+          </nav>
+          <h1>Upstream APIs</h1>
+          <p>Manage your backend API destinations, proxy paths, and upstream authorization.</p>
+          <ul>{["Route requests", "Apply authorization", "Track API usage"].map((label) => <li key={label}><Check size={15} aria-hidden="true" />{label}</li>)}</ul>
         </div>
-
-        {canManage && (
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
-            <button
-              onClick={handleOpenAddModal}
-              className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-4 py-2 rounded-lg flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Upstream API</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {actionMessage && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs rounded-xl flex items-center justify-between">
-          <span>{actionMessage}</span>
-          <button
-            onClick={() => setActionMessage("")}
-            className="text-emerald-400 hover:text-emerald-200 ml-3 text-xs"
-          >
-            Dismiss
-          </button>
+        <UpstreamWave className="up-hero-wave" />
+        <UpstreamIllustration />
+        {canManage && <button type="button" className="up-button up-primary" onClick={handleOpenAddModal}><Plus size={16} aria-hidden="true" />Add Upstream API</button>}
+      </header>
+      {actionMessage && <div className="up-notice" role="status"><span>{actionMessage}</span><button type="button" className="up-button" onClick={() => setActionMessage("")}>Dismiss</button></div>}
+      <section className="up-metrics" aria-label="Upstream metrics">
+        {metrics.map(([Icon, name, value, description]) => (
+          <article className="up-card up-metric" key={name}>
+            <span className="up-symbol"><Icon size={22} strokeWidth={1.65} aria-hidden="true" /></span>
+            <div><h2>{name}</h2><strong className={name === "Last Called" ? "up-date" : undefined}>{activeProject && hierarchyStatus === "ready" ? value : "—"}</strong><p>{description}</p></div>
+          </article>
+        ))}
+      </section>
+      <div className="up-toolbar">
+        <div className="up-filters" aria-label="Upstream status filters">
+          {Object.entries(totals).map(([label, count]) => <button type="button" key={label} aria-pressed={filter === label} onClick={() => { setMenuState(null); setFilter(label); }}>{label} ({hierarchyStatus === "ready" ? count : "—"})</button>)}
         </div>
-      )}
-
-      {/* ── SEARCH BAR ──────────────────────────────────────────────────────── */}
-      <div className="bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md max-w-md">
-        <SearchField label="Search upstream APIs" value={searchQuery} onChange={setSearchQuery} />
+        <div className="up-search"><SearchField label="Search upstream APIs" value={searchQuery} onChange={(value) => { setMenuState(null); setSearchQuery(value); }} /></div>
+        <div className="up-views" aria-label="Upstream layout">
+          <button type="button" className="up-icon-button" aria-label="List view" title="List view" aria-pressed={view === "list"} onClick={() => { setMenuState(null); setView("list"); }}><List size={17} aria-hidden="true" /></button>
+          <button type="button" className="up-icon-button" aria-label="Grid view" title="Grid view" aria-pressed={view === "grid"} onClick={() => { setMenuState(null); setView("grid"); }}><LayoutGrid size={16} aria-hidden="true" /></button>
+        </div>
       </div>
-
-      {/* ── APIS TABLE & MOBILE CARDS ───────────────────────────────────────── */}
       {!activeProject ? (
-        <p role="status" className="text-sm text-gray-400">Select a project or create one from the project menu to view upstream APIs.</p>
+        <div className="up-card up-empty" role="status">Select a project from the project menu to view upstream APIs.</div>
       ) : hierarchyStatus === "error" ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-red-300">
-          <span>Couldn’t load upstream APIs.</span>
-          <button type="button" className="btn-secondary" onClick={() => fetchHierarchyResources(activeOrg._id, activeProject._id)}>Retry</button>
-        </div>
+        <div className="up-card up-empty" role="alert"><span>Could not load upstream APIs.</span><button type="button" className="up-button" onClick={refreshApis}>Retry</button></div>
       ) : hierarchyStatus !== "ready" ? (
-        <p role="status" className="text-sm text-gray-400">Loading upstream APIs…</p>
-      ) : allUpstreamApis.length === 0 ? (
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-12 text-center">
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-4">
-            <Server className="w-6 h-6" />
-          </div>
-          <h3 className="text-sm font-bold text-white mb-1">{searchQuery.trim() ? "No matching upstream APIs" : "No upstream APIs yet"}</h3>
-          <p className="text-xs text-gray-400 max-w-md mx-auto mb-6">
-            {searchQuery.trim() ? "Try a different search or clear the filter." : "Add an upstream API to send gateway requests to a backend service."}
-          </p>
-          {canManage && (
-            <button
-              onClick={handleOpenAddModal}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#10b981] hover:bg-emerald-400 text-black font-semibold text-xs transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Upstream API</span>
-            </button>
-          )}
+        <div className="up-card up-empty" role="status"><span className="up-skeleton" aria-hidden="true" />Loading upstream APIs…</div>
+      ) : !results.length ? (
+        <div className="up-card up-empty">
+          <span className="up-symbol"><Server size={21} aria-hidden="true" /></span>
+          <h2>{query || filter !== "All" ? "No matching upstream APIs" : "No upstream APIs yet"}</h2>
+          {query || filter !== "All" ? <button type="button" className="up-button" onClick={() => { setSearchQuery(""); setFilter("All"); }}>Clear filters</button>
+            : canManage && <button type="button" className="up-button up-primary" onClick={handleOpenAddModal}>Add Upstream API</button>}
         </div>
       ) : (
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
-          {/* Mobile Card List View (< 640px) */}
-          <div className="sm:hidden divide-y divide-white/5">
-            {listPagination.items.map((api) => {
-              const isActive = api.status === "ACTIVE";
-              return (
-                <div key={api._id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
-                        <Server className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="font-semibold text-white text-xs truncate">{api.name}</h4>
-                        <p className="text-[10px] text-gray-500 font-mono truncate">{api.integrationName}</p>
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase shrink-0 ${
-                        isActive
-                          ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                          : "bg-gray-500/10 text-gray-400 border border-gray-500/20"
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-emerald-400" : "bg-gray-400"}`} />
-                      {isActive ? "ACTIVE" : "DISABLED"}
-                    </span>
-                  </div>
-
-                  <div className="font-mono text-xs text-gray-300 break-all bg-[#090d16] p-2.5 rounded-lg border border-white/5">
-                    <div className="text-gray-400 text-[11px] truncate">{api.baseUrl}</div>
-                    <div className="text-emerald-400 text-[11px] mt-0.5 truncate">{api.path || "/"}</div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <button
-                      onClick={() => handleOpenDocs(api)}
-                      className="text-xs text-gray-400 hover:text-white font-medium inline-flex items-center gap-1"
-                    >
-                      <Code2 className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>API Docs</span>
-                    </button>
-
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => handleTestApi(api)}
-                        className="px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 text-xs font-semibold inline-flex items-center gap-1"
-                      >
-                        <Play className="w-3 h-3 fill-current" />
-                        <span>Test</span>
-                      </button>
-
-                      <button
-                        onClick={(e) => handleToggleMenu(e, api)}
-                        className="p-1.5 rounded-md hover:bg-white/10 text-gray-400 hover:text-white border border-white/10 transition-colors"
-                        aria-label={`More actions for ${api.name}`}
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Desktop Table View (>= 640px) */}
-          <div className="hidden sm:block overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse min-w-[680px]">
-              <thead>
-                <tr className="border-b border-white/10 bg-white/[0.02] text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-                  <th className="px-4 py-3 font-medium">Name & Integration</th>
-                  <th className="px-4 py-3 font-medium">Target Base URL & Path</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Last Called</th>
-                  <th className="px-4 py-3 font-medium text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {listPagination.items.map((api) => {
-                  const isActive = api.status === "ACTIVE";
-
-                  return (
-                    <tr key={api._id} className="hover:bg-white/[0.02] transition-colors">
-                      {/* Name & Integration */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-emerald-400 shrink-0">
-                            <Server className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-semibold text-white text-xs truncate max-w-[180px]">{api.name}</div>
-                            <div className="text-[11px] text-gray-500 font-mono truncate max-w-[180px]">
-                              {api.integrationName}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Target Base URL & Path */}
-                      <td className="px-4 py-3.5 font-mono text-xs">
-                        <div className="text-gray-300 truncate max-w-[240px]" title={api.baseUrl}>
-                          {api.baseUrl}
-                        </div>
-                        <div className="text-[11px] text-emerald-400 truncate max-w-[240px]" title={api.path || "/"}>
-                          {api.path || "/"}
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-4 py-3.5 font-mono">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                            isActive
-                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                              : "bg-gray-500/10 text-gray-400 border border-gray-500/20"
-                          }`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-emerald-400" : "bg-gray-400"}`} />
-                          {isActive ? "ACTIVE" : "DISABLED"}
-                        </span>
-                      </td>
-
-                      {/* Last Called */}
-                      <td className="px-4 py-3.5 text-gray-400 font-mono text-[11px]">
-                        {api.lastUsed
-                          ? new Date(api.lastUsed).toLocaleTimeString()
-                          : "Never"}
-                      </td>
-
-                      {/* Actions */}
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleTestApi(api)}
-                            className="p-1.5 rounded-md hover:bg-emerald-500/10 text-emerald-400 hover:text-emerald-300 border border-white/5 hover:border-emerald-500/30 transition-colors"
-                            title="Test API Console"
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                          </button>
-                          <div className="relative inline-block">
-                            <button
-                              onClick={(e) => handleToggleMenu(e, api)}
-                              className="p-1.5 rounded-md hover:bg-white/10 text-gray-400 hover:text-white border border-white/5 transition-colors"
-                              title="More actions"
-                              aria-label={`More actions for ${api.name}`}
-                            >
-                              <MoreVertical className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <>
+          <ListPagination pagination={listPagination} label="Upstreams" />
+          {view === "list" ? (
+            <div className="up-card up-table" role="region" tabIndex={0} aria-label="Upstream APIs table">
+              <table>
+                <thead><tr><th>Name &amp; Integration</th><th>Target Base URL &amp; Path</th><th>Status</th><th>Last Called</th><th>Actions</th></tr></thead>
+                <tbody>{listPagination.items.map((api) => (
+                  <tr key={api._id}>
+                    <th scope="row">{identity(api)}</th><td>{target(api)}</td><td>{status(api)}</td><td className="up-mono">{formatCall(api.lastUsed)}</td><td>{renderActions(api)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : (
+            <section className="up-grid" aria-label="Upstream APIs grid">
+              {listPagination.items.map((api) => (
+                <article key={api._id} className="up-card up-grid-item">
+                  <div className="up-grid-head">{identity(api)}{status(api)}</div>
+                  {target(api)}
+                  <footer><span>Last called: {formatCall(api.lastUsed)}</span>{renderActions(api)}</footer>
+                </article>
+              ))}
+            </section>
+          )}
+        </>
       )}
+      <UpstreamWave className="up-bottom-wave" />
 
       {/* ── FIXED THREE-DOT DROPDOWN MENU (escapes table overflow & clipping) ─ */}
       {menuState && (
@@ -859,16 +753,16 @@ export default function UpstreamApisPage() {
             left: `${Math.max(12, Math.min(window.innerWidth - 180, menuState.rect.right - 168))}px`,
             width: "168px",
           }}
-          className="bg-[#161b22] border border-white/10 rounded-xl shadow-2xl shadow-black/80 z-50 py-1.5 text-left animate-in fade-in zoom-in-95 duration-100"
+          className="up-menu z-50 py-1.5 text-left"
         >
           <button
-            onClick={() => handleViewDetails(menuState.api)}
+            onClick={() => { menuState.trigger.focus(); handleViewDetails(menuState.api); }}
             className="w-full px-3.5 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2 transition-colors"
           >
             <span>View Details</span>
           </button>
           <button
-            onClick={() => handleOpenDocs(menuState.api)}
+            onClick={() => { menuState.trigger.focus(); handleOpenDocs(menuState.api); }}
             className="w-full px-3.5 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2 transition-colors"
           >
             <span>API Docs</span>
@@ -876,19 +770,19 @@ export default function UpstreamApisPage() {
           {canManage && (
             <>
               <button
-                onClick={() => handleOpenEdit(menuState.api)}
+                onClick={() => { menuState.trigger.focus(); handleOpenEdit(menuState.api); }}
                 className="w-full px-3.5 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2 transition-colors"
               >
                 <span>Edit</span>
               </button>
               <button
-                onClick={() => handleToggleApiStatus(menuState.api)}
+                onClick={() => { menuState.trigger.focus(); handleToggleApiStatus(menuState.api); }}
                 className="w-full px-3.5 py-2 text-xs text-gray-300 hover:bg-white/5 hover:text-white flex items-center gap-2 transition-colors"
               >
                 <span>{menuState.api.status === "ACTIVE" ? "Disable" : "Enable"}</span>
               </button>
               <button
-                onClick={() => handleDeleteApi(menuState.api)}
+                onClick={() => { menuState.trigger.focus(); handleDeleteApi(menuState.api); }}
                 className="w-full px-3.5 py-2 text-xs text-rose-400 hover:bg-rose-950/40 hover:text-rose-300 flex items-center gap-2 transition-colors"
               >
                 <span>Delete</span>
@@ -899,10 +793,11 @@ export default function UpstreamApisPage() {
       )}
 
       {/* ── ADD UPSTREAM API MODAL ──────────────────────────────────────────── */}
+      <div className="up-dialog">
       <Modal
         isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        title={integrations.length === 0 ? "Create integration and add upstream API" : "Add Upstream API"}
+        onClose={() => !submitting && setShowAddModal(false)}
+        title={<><Server size={18} aria-hidden="true" />{integrations.length === 0 ? "Create integration and add upstream API" : "Add Upstream API"}</>}
       >
         <form onSubmit={handleCreateUpstreamApi} className="space-y-4">
           {modalError && (
@@ -937,7 +832,7 @@ export default function UpstreamApisPage() {
 
           <div>
             <label htmlFor="upstream-apis-page-api-name" className="label">API Name *</label>
-            <input id="upstream-apis-page-api-name"
+            <input id="upstream-apis-page-api-name" data-dialog-initial-focus
               type="text"
               placeholder="e.g. Current Weather, Stripe Charges"
               value={apiName}
@@ -977,7 +872,7 @@ export default function UpstreamApisPage() {
             <label htmlFor="upstream-apis-page-authentication-type" className="label">Authentication Type</label>
             <select id="upstream-apis-page-authentication-type"
               value={authType}
-              onChange={(e) => setAuthType(e.target.value)}
+              onChange={(e) => { setAuthType(e.target.value); setAuthKeyName(""); setCredential(""); }}
               className="input"
             >
               <option value="NONE">None (Public API)</option>
@@ -1039,7 +934,7 @@ export default function UpstreamApisPage() {
       {/* ── EDIT UPSTREAM API MODAL ─────────────────────────────────────────── */}
       <Modal
         isOpen={Boolean(editingApi)}
-        onClose={() => setEditingApi(null)}
+        onClose={() => !editSubmitting && setEditingApi(null)}
         title="Edit Upstream API"
       >
         <form onSubmit={handleUpdateApi} className="space-y-4">
@@ -1051,7 +946,7 @@ export default function UpstreamApisPage() {
 
           <div>
             <label htmlFor="upstream-apis-page-api-name-2" className="label">API Name *</label>
-            <input id="upstream-apis-page-api-name-2"
+            <input id="upstream-apis-page-api-name-2" data-dialog-initial-focus
               type="text"
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
@@ -1168,11 +1063,11 @@ export default function UpstreamApisPage() {
                   </div>
                   <div className="p-3 bg-[#0e131f] border border-white/10 rounded-xl">
                     <span className="text-[10px] text-gray-500 uppercase block mb-1">Base URL</span>
-                    <span className="text-gray-200 break-all">{detailsApi.baseUrl}</span>
+                    <span className="text-gray-200 break-all">{displayBaseUrl(detailsApi.baseUrl)}</span>
                   </div>
                   <div className="p-3 bg-[#0e131f] border border-white/10 rounded-xl">
                     <span className="text-[10px] text-gray-500 uppercase block mb-1">Path</span>
-                    <span className="text-gray-200">{detailsApi.path || "/"}</span>
+                    <span className="text-gray-200">{displayPath(detailsApi.path)}</span>
                   </div>
                 </div>
 
@@ -1203,6 +1098,7 @@ export default function UpstreamApisPage() {
         confirmText={confirmState.confirmText}
         loading={confirmState.loading}
       />
+      </div>
     </div>
   );
 }
