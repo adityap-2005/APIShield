@@ -1,3 +1,4 @@
+import "./console-detail.css";
 import SearchField from "../components/SearchField";
 import ErrorMessage from "../components/ErrorMessage";
 import { useState, useEffect } from "react";
@@ -83,9 +84,9 @@ export default function AuditLogsPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="console-detail">
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 console-detail-header">
         <div>
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
             <Link to="/" className="text-gray-400 hover:text-white transition-colors">
@@ -104,7 +105,7 @@ export default function AuditLogsPage() {
       </div>
 
       {/* ── FILTER BAR ─────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0e131f] border border-white/10 rounded-xl p-3 shadow-md">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 console-detail-panel p-3 shadow-md">
         <div className="flex items-center gap-2 flex-1 max-w-md">
           <SearchField label="Search audit events" value={searchQuery} onChange={setSearchQuery} />
         </div>
@@ -114,7 +115,7 @@ export default function AuditLogsPage() {
             aria-label="Audit event type"
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            className="w-full sm:w-auto bg-[#090d16] text-gray-300 font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 cursor-pointer"
+            className="w-full sm:w-auto console-detail-inset text-gray-300 font-mono text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 cursor-pointer"
           >
             <option value="ALL">All Event Types</option>
             <option value="key">API Key Events</option>
@@ -127,7 +128,7 @@ export default function AuditLogsPage() {
 
       {/* ── CONTENT ────────────────────────────────────────────────────────── */}
       {loading ? (
-        <div className="p-12 flex justify-center items-center bg-[#0e131f] border border-white/10 rounded-xl">
+        <div className="p-12 flex justify-center items-center console-detail-panel">
           <LoadingSpinner size="lg" />
         </div>
       ) : error ? (
@@ -169,7 +170,7 @@ export default function AuditLogsPage() {
               return (
                 <div
                   key={log._id}
-                  className="bg-[#0e131f] border border-white/10 rounded-xl p-4 shadow-md space-y-3"
+                  className="console-detail-panel p-4 shadow-md space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -226,11 +227,11 @@ export default function AuditLogsPage() {
           </div>
 
           {/* Desktop Table (hidden sm:block) */}
-          <div className="hidden sm:block bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-xl">
+          <div className="hidden sm:block console-detail-panel overflow-hidden shadow-xl">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[700px]">
                 <thead>
-                  <tr className="border-b border-white/10 bg-[#090d16] text-[10px] font-mono font-semibold text-gray-400 uppercase tracking-wider">
+                  <tr className="border-b border-white/10 console-detail-inset text-[10px] font-mono font-semibold text-gray-400 uppercase tracking-wider">
                     <th className="py-3 px-4">Timestamp</th>
                     <th className="py-3 px-4">Actor</th>
                     <th className="py-3 px-4">Action</th>
@@ -327,7 +328,7 @@ export default function AuditLogsPage() {
       )}
       {selectedLog && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-[#0e131f] border border-white/10 rounded-xl p-4 sm:p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[calc(100vh-2rem)] flex flex-col">
+          <div className="console-detail-panel p-4 sm:p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[calc(100vh-2rem)] flex flex-col">
             <div className="flex items-center justify-between border-b border-white/10 pb-3 shrink-0">
               <h3 className="text-sm font-bold text-white font-mono truncate mr-2">
                 Audit Event: {selectedLog.action}
@@ -341,7 +342,7 @@ export default function AuditLogsPage() {
               </button>
             </div>
 
-            <div className="bg-[#080c14] border border-white/10 rounded-lg p-3 sm:p-4 font-mono text-xs text-gray-200 overflow-auto flex-1 leading-relaxed">
+            <div className="console-detail-inset border border-white/10 rounded-lg p-3 sm:p-4 font-mono text-xs text-gray-200 overflow-auto flex-1 leading-relaxed">
               <pre className="whitespace-pre-wrap break-all">{JSON.stringify(selectedLog, null, 2)}</pre>
             </div>
 

@@ -1,0 +1,92 @@
+.console-detail {
+  --detail-border: #24332e;
+  --detail-inset: #0b1310;
+  --detail-panel: #0e1714;
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+  min-height: 100%;
+  padding-bottom: 36px;
+  color: var(--landing-text);
+  font: 13px/1.5 var(--font-sans-body);
+  background: radial-gradient(ellipse at bottom right, rgb(0 217 163 / 6%), transparent 54%);
+}
+
+.console-detail-header {
+  min-width: 0;
+  padding-bottom: 4px;
+  background: radial-gradient(ellipse at 72% 20%, rgb(0 217 163 / 10%), transparent 46%);
+}
+
+.console-detail-header h1 {
+  font: 500 clamp(24px, 2.3vw, 30px)/1.2 var(--font-display-mono);
+  letter-spacing: -.035em;
+}
+
+.console-detail-header p {
+  margin-top: 5px;
+  color: var(--landing-muted);
+  font-size: 13px;
+}
+
+.console-detail::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 90px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgb(0 217 163 / 22%) 1px, transparent 1.5px) 0 0 / 19px 16px;
+  mask-image: radial-gradient(ellipse at 80% 100%, #000, transparent 65%);
+}
+
+.console-detail-panel {
+  min-width: 0;
+  background: var(--detail-panel);
+  border: 1px solid var(--detail-border);
+  border-radius: 10px;
+}
+
+.console-detail-danger { border-color: rgb(244 63 94 / 24%); }
+
+.console-detail :is(.input, .console-detail-inset, .btn-secondary) {
+  background: var(--detail-inset);
+  border-color: var(--detail-border);
+}
+
+.console-detail :is(.input, .console-detail-inset):focus-visible {
+  border-color: var(--landing-accent);
+}
+
+.console-detail :is(.input, .btn-primary, .btn-secondary) {
+  min-height: 35px;
+  font-size: 12px;
+}
+
+.console-detail .btn-secondary:hover:not(:disabled) {
+  background: #182823;
+  border-color: #377960;
+}
+
+.console-detail .btn-primary {
+  background: var(--landing-accent);
+  color: var(--landing-bg);
+  box-shadow: none;
+}
+
+.console-detail .btn-primary:hover:not(:disabled) { background: #18e8b5; }
+.console-detail-panel thead { background: #15221d; }
+.console-detail-panel h2 { font-family: var(--font-display-mono); }
+.console-detail-dates label { color: var(--landing-muted); font-size: 12px; }
+.console-detail-dates input { margin-top: 4px; color-scheme: dark; }
+
+.console-detail-account {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 16px;
+  max-width: 64rem;
+}
+
+.console-detail dialog > div { background: var(--detail-panel); border-color: var(--detail-border); }
+.console-detail dialog > div > :first-child { background: var(--detail-inset); }

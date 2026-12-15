@@ -1,3 +1,4 @@
+import "./console-detail.css";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { useOrg } from "../context/OrgContext";
@@ -103,9 +104,9 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="console-detail">
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 console-detail-header">
         <div>
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
             <Link to="/" className="text-gray-400 hover:text-white transition-colors">
@@ -147,7 +148,7 @@ export default function SettingsPage() {
             </div>
           )}
 
-          <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="console-detail-panel p-5 shadow-xl space-y-4">
             <h2 className="text-sm font-bold text-white tracking-tight border-b border-white/10 pb-3">
               Organization Profile
             </h2>
@@ -162,7 +163,7 @@ export default function SettingsPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={!canManage}
-                  className={`w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${!canManage ? "opacity-75 cursor-not-allowed" : ""}`}
+                  className={`w-full console-detail-inset text-gray-200 text-xs border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${!canManage ? "opacity-75 cursor-not-allowed" : ""}`}
                 />
               </div>
 
@@ -174,7 +175,7 @@ export default function SettingsPage() {
                   type="text"
                   value={slug || "—"}
                   disabled
-                  className="w-full bg-[#090d16]/60 text-gray-500 text-xs font-mono border border-white/10 rounded-lg px-3 py-2 cursor-not-allowed"
+                  className="w-full console-detail-inset text-gray-500 text-xs font-mono border border-white/10 rounded-lg px-3 py-2 cursor-not-allowed"
                 />
               </div>
             </div>
@@ -189,7 +190,7 @@ export default function SettingsPage() {
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Enter workspace description..."
                 disabled={!canManage}
-                className={`w-full bg-[#090d16] text-gray-200 text-xs border border-white/10 rounded-lg p-3 focus:outline-none focus:border-emerald-500 ${!canManage ? "opacity-75 cursor-not-allowed" : ""}`}
+                className={`w-full console-detail-inset text-gray-200 text-xs border border-white/10 rounded-lg p-3 focus:outline-none focus:border-emerald-500 ${!canManage ? "opacity-75 cursor-not-allowed" : ""}`}
               />
             </div>
 
@@ -203,7 +204,7 @@ export default function SettingsPage() {
                 onChange={(e) => setWebsite(e.target.value)}
                 placeholder="https://example.com"
                 disabled={!canManage}
-                className={`w-full bg-[#090d16] text-gray-200 text-xs font-mono border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${!canManage ? "opacity-75 cursor-not-allowed" : ""}`}
+                className={`w-full console-detail-inset text-gray-200 text-xs font-mono border border-white/10 rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500 ${!canManage ? "opacity-75 cursor-not-allowed" : ""}`}
               />
             </div>
           </div>
@@ -213,7 +214,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={isSaving}
-                className="bg-[#10b981] hover:bg-[#059669] text-[#052e16] font-semibold text-xs px-5 py-2.5 rounded-lg flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
+                className="btn-primary font-semibold text-xs px-5 py-2.5 rounded-lg flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>{isSaving ? "Saving Changes..." : "Save Changes"}</span>
@@ -223,7 +224,7 @@ export default function SettingsPage() {
 
           {/* ── DANGER ZONE ─────────────────────────────────────────────────── */}
           {canDelete && (
-            <div className="bg-[#0e131f] border border-rose-500/20 rounded-xl p-5 shadow-xl space-y-3">
+            <div className="console-detail-panel console-detail-danger p-5 shadow-xl space-y-3">
               <h2 className="text-sm font-bold text-rose-400 tracking-tight flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4" />
                 <span>Danger Zone</span>

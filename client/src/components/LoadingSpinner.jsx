@@ -1,21 +1,22 @@
-/**
- * LoadingSpinner.jsx
- * Centered spinner using APIShield emerald accent theme.
- */
-export default function LoadingSpinner({ message = "Loading...", size = "md", className = "" }) {
-  const sizeClasses = {
-    sm: "w-5 h-5 border-2",
-    md: "w-7 h-7 border-2",
-    lg: "w-10 h-10 border-2",
-  }[size] || "w-7 h-7 border-2";
+import { BrandSymbol } from "./BrandLogo";
+import "./loading-spinner.css";
 
+export default function LoadingSpinner({
+  message = "Loading...",
+  size = "md",
+  className = "",
+  fullScreen = false,
+}) {
   return (
-    <div role="status" aria-label={message ? undefined : "Loading"} className={`flex flex-col items-center justify-center py-12 gap-3 ${className}`}>
-      <div
-        className={`${sizeClasses} border-white/10 border-t-emerald-500 rounded-full motion-safe:animate-spin`}
-        aria-hidden="true"
-      />
-      {message && <p className="text-sm text-gray-300">{message}</p>}
+    <div
+      role="status"
+      aria-label={message ? undefined : "Loading"}
+      className={`shield-loader shield-loader--${size} ${fullScreen ? "shield-loader-screen" : ""} ${className}`}
+    >
+      <span className="shield-loader-mark" aria-hidden="true">
+        <BrandSymbol className="shield-loader-symbol" />
+      </span>
+      {message && <p>{message}</p>}
     </div>
   );
 }

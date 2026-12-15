@@ -1,3 +1,4 @@
+import "./console-detail.css";
 import { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useOrg } from "../context/OrgContext";
@@ -82,11 +83,11 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
+    <div className="console-detail">
       {/* Header */}
-      <div className="page-header">
+      <div className="console-detail-header">
         <div>
-          <h1 className="page-title flex items-center gap-2">
+          <h1 className="flex items-center gap-2">
             <User className="w-5 h-5 text-emerald-400" />
             My Profile
           </h1>
@@ -111,14 +112,14 @@ export default function ProfilePage() {
       )}
 
       {/* Clean Read-Only Profile Card */}
-      <div className="card bg-[#161b22] border border-white/10 space-y-6 rounded-xl shadow-xl shadow-emerald-950/10">
+      <div className="console-detail-panel p-5 space-y-6 rounded-xl shadow-xl shadow-emerald-950/10">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 border-b border-white/5 pb-6">
           <div className="flex items-center gap-5">
-            <div className="w-16 h-16 rounded-xl bg-emerald-950/60 border border-emerald-800/40 text-emerald-300 flex items-center justify-center text-xl font-bold font-mono shadow-md">
+            <div className="w-12 h-12 rounded-xl bg-emerald-950/60 border border-emerald-800/40 text-emerald-300 flex items-center justify-center text-xl font-bold font-mono shadow-md">
               {initials}
             </div>
             <div>
-              <h2 className="text-xl font-bold text-white tracking-tight">{user?.name}</h2>
+              <h2 className="text-base font-semibold text-white tracking-tight">{user?.name}</h2>
               <p className="text-xs text-gray-400 font-mono mt-0.5">{user?.email}</p>
               <div className="flex items-center gap-2 mt-2">
                 <Badge variant="success">{user?.status || "ACTIVE"}</Badge>
@@ -143,22 +144,22 @@ export default function ProfilePage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
             <label className="label">Full Name</label>
-            <div className="input bg-[#1c2128] text-white font-medium">{user?.name || "N/A"}</div>
+            <div className="input console-detail-inset text-white font-medium">{user?.name || "N/A"}</div>
           </div>
 
           <div>
             <label className="label">Email Address</label>
-            <div className="input bg-[#1c2128] font-mono text-gray-300">{user?.email || "N/A"}</div>
+            <div className="input console-detail-inset font-mono text-gray-300">{user?.email || "N/A"}</div>
           </div>
 
           <div>
             <label className="label">Account ID</label>
-            <div className="input bg-[#1c2128] font-mono text-gray-500">{user?._id || "N/A"}</div>
+            <div className="input console-detail-inset font-mono text-gray-500">{user?._id || "N/A"}</div>
           </div>
 
           <div>
             <label className="label">Member Since</label>
-            <div className="input bg-[#1c2128] font-mono text-gray-500">
+            <div className="input console-detail-inset font-mono text-gray-500">
               {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : "N/A"}
             </div>
           </div>
@@ -166,7 +167,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Organization Memberships */}
-      <div className="card bg-[#161b22] border border-white/10 space-y-4 rounded-xl">
+      <div className="console-detail-panel p-5 space-y-4 rounded-xl">
         <h2 className="text-xs font-mono font-semibold text-gray-400 uppercase tracking-wider border-b border-white/5 pb-3 flex items-center gap-2">
           <Building2 className="w-4 h-4 text-emerald-400" />
           Associated Workspaces ({organizations.length})
@@ -233,7 +234,7 @@ export default function ProfilePage() {
             <input
               id="modalEmail"
               type="email"
-              className="input bg-[#0d1117] text-gray-500 cursor-not-allowed font-mono"
+              className="input console-detail-inset text-gray-500 cursor-not-allowed font-mono"
               value={user?.email || ""}
               readOnly
               disabled

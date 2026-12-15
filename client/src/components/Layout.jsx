@@ -42,9 +42,7 @@ export default function Layout() {
 
   if (isLoading) {
     return (
-      <div className="h-screen bg-shield-bg flex items-center justify-center">
-        <LoadingSpinner message="Loading workspace..." />
-      </div>
+      <LoadingSpinner message="Loading workspace..." fullScreen />
     );
   }
 

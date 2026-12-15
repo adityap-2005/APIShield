@@ -1,0 +1,53 @@
+.shield-loader {
+  --loader-size: 46px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 32px 16px;
+  color: var(--landing-muted, #a6b4af);
+  font: 12px/1.45 var(--font-tech-mono, monospace);
+  text-align: center;
+}
+
+.shield-loader--sm { --loader-size: 32px; }
+.shield-loader--lg { --loader-size: 60px; }
+
+.shield-loader-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--loader-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(0 217 163 / 6%);
+  box-shadow: 0 0 24px rgb(0 217 163 / 10%);
+}
+
+.shield-loader-mark::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  border: 1px solid rgb(0 217 163 / 20%);
+  border-top-color: var(--landing-accent, #00d9a3);
+  border-radius: inherit;
+}
+
+.shield-loader-symbol {
+  width: 50%;
+  height: auto;
+}
+
+.shield-loader-screen {
+  --loader-size: 64px;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at center, #10241d, transparent 58%), #080d0b;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shield-loader-mark::after { animation: shield-loader-orbit 1.25s linear infinite; }
+}
+
+@keyframes shield-loader-orbit {
+  to { transform: rotate(1turn); }
+}

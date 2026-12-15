@@ -14,9 +14,7 @@ export default function ProtectedRoute() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-950 flex items-center justify-center">
-        <LoadingSpinner message="Checking authentication..." />
-      </div>
+      <LoadingSpinner message="Checking authentication..." fullScreen />
     );
   }
 

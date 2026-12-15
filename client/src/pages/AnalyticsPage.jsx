@@ -1,3 +1,4 @@
+import "./console-detail.css";
 /**
  * AnalyticsPage.jsx
  *
@@ -56,9 +57,9 @@ export default function AnalyticsPage() {
   const maxReqOverTime = Math.max(...requestsOverTime.map((d) => d.requests || 0), 1);
 
   return (
-    <div className="space-y-6">
+    <div className="console-detail">
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 console-detail-header">
         <div>
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
             <Link to="/" className="text-gray-400 hover:text-white transition-colors">
@@ -76,7 +77,7 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="console-detail-dates flex flex-wrap gap-3">
         <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
         {(from || to) && <button type="button" className="btn-secondary self-end" onClick={() => { setFrom(""); setTo(""); }}>Reset date range</button>}
@@ -87,7 +88,7 @@ export default function AnalyticsPage() {
       {!loading && !error && (<>
       {/* ── TOP 4 KPI CARDS ────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
               TOTAL REQUESTS
@@ -100,7 +101,7 @@ export default function AnalyticsPage() {
           <div className="text-[11px] text-gray-500 font-mono mt-1">Total recorded volume</div>
         </div>
 
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
               SUCCESS RATE
@@ -115,7 +116,7 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
               AVG LATENCY
@@ -128,7 +129,7 @@ export default function AnalyticsPage() {
           <div className="text-[11px] text-gray-500 font-mono mt-1">Gateway to upstream</div>
         </div>
 
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
               ERROR RATE
@@ -147,7 +148,7 @@ export default function AnalyticsPage() {
       {/* ── THROUGHPUT CHART & STATUS CODE BREAKDOWN ────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Real Requests Over Time */}
-        <div className="lg:col-span-2 bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="lg:col-span-2 console-detail-panel p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-bold text-white tracking-tight">Throughput History</h2>
@@ -193,7 +194,7 @@ export default function AnalyticsPage() {
         {/* Right 1 Col: Status Codes & Methods */}
         <div className="space-y-4">
           {/* Status Codes */}
-          <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="console-detail-panel p-5 shadow-sm space-y-3">
             <h2 className="text-xs font-mono font-semibold text-gray-400 uppercase tracking-wider">
               Status Codes Breakdown
             </h2>
@@ -226,7 +227,7 @@ export default function AnalyticsPage() {
           </div>
 
           {/* Methods */}
-          <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm space-y-3">
+          <div className="console-detail-panel p-5 shadow-sm space-y-3">
             <h2 className="text-xs font-mono font-semibold text-gray-400 uppercase tracking-wider">
               HTTP Methods
             </h2>

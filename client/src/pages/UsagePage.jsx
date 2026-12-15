@@ -1,3 +1,4 @@
+import "./console-detail.css";
 import SearchField from "../components/SearchField";
 import { useState, useEffect, useMemo } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
@@ -135,9 +136,9 @@ export default function UsagePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="console-detail">
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 console-detail-header">
         <div>
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-gray-400 font-mono mb-2">
             <Link to="/" className="text-gray-400 hover:text-white transition-colors">
@@ -155,7 +156,7 @@ export default function UsagePage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="console-detail-dates flex flex-wrap gap-3">
         <label>From (UTC)<input className="input" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
         <label>Through (UTC)<input className="input" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
         {(from || to || methodFilter !== "ALL" || outcomeFilter !== "ALL" || searchQuery) && (
@@ -172,7 +173,7 @@ export default function UsagePage() {
 
       {/* ── METRIC CARDS ──────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
             TOTAL REQUESTS
           </span>
@@ -182,7 +183,7 @@ export default function UsagePage() {
           <p className="text-[11px] text-gray-500 font-mono mt-1">Total recorded volume</p>
         </div>
 
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
             SUCCESSFUL (2XX)
           </span>
@@ -192,7 +193,7 @@ export default function UsagePage() {
           <p className="text-[11px] text-gray-500 font-mono mt-1">{successRate} success rate</p>
         </div>
 
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
             NON-2XX RESPONSES
           </span>
@@ -202,7 +203,7 @@ export default function UsagePage() {
           <p className="text-[11px] text-gray-500 font-mono mt-1">{errorRate} error rate</p>
         </div>
 
-        <div className="bg-[#0e131f] border border-white/10 rounded-xl p-5 shadow-sm">
+        <div className="console-detail-panel p-4">
           <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
             AVG LATENCY
           </span>
@@ -225,7 +226,7 @@ export default function UsagePage() {
               aria-label="HTTP method"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
-              className="appearance-none bg-[#0e131f] border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-mono text-gray-300 hover:text-white focus:outline-none focus:border-emerald-500/50 cursor-pointer"
+              className="appearance-none console-detail-inset border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-mono text-gray-300 hover:text-white focus:outline-none focus:border-emerald-500/50 cursor-pointer"
             >
               <option value="ALL">All methods</option>
               <option value="GET">GET</option>
@@ -243,7 +244,7 @@ export default function UsagePage() {
               aria-label="Request outcome"
               value={outcomeFilter}
               onChange={(e) => setOutcomeFilter(e.target.value)}
-              className="appearance-none bg-[#0e131f] border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-mono text-gray-300 hover:text-white focus:outline-none focus:border-emerald-500/50 cursor-pointer"
+              className="appearance-none console-detail-inset border border-white/10 rounded-lg pl-3 pr-8 py-1.5 text-xs font-mono text-gray-300 hover:text-white focus:outline-none focus:border-emerald-500/50 cursor-pointer"
             >
               <option value="ALL">All outcomes</option>
               <option value="SUCCESS">Success only</option>
@@ -262,7 +263,7 @@ export default function UsagePage() {
       </div>
 
       {/* ── ENDPOINT USAGE TABLE CARD ─────────────────────────────────────── */}
-      <div className="bg-[#0e131f] border border-white/10 rounded-xl overflow-hidden shadow-sm">
+      <div className="console-detail-panel overflow-hidden shadow-sm">
         {/* Card Header */}
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2">
